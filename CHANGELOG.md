@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 — Public source snapshot and Android / ESP32 integration boundary
+
+- Published Horizon Observatory 2 as a new public source snapshot in `Vice13th/Horizon` at commit `0672a07aec6096766ca9cdfebd27485de6a20fcc`. This is a new root commit, not a history-preserving import of every earlier development commit; see [project history](docs/PROJECT_HISTORY.md).
+- The public tree includes the Android USB Host / CP210x transport, the ESP32 coprocessor firmware, and a separate Arduino Uno bridge target. Protocol framing, CRC, queueing and message responsibilities are documented in [the system architecture](docs/architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md).
+- The 2026-12-05 project record reports ESP32 firmware flash/read-back verification and successful PC-side UART protocol checks. Android installation/launch and the microcontroller screen were also checked.
+- **Acceptance still open:** direct Android phone-to-board USB OTG handshake. The current app flow is manual Refresh/Connect plus Android USB permission; automatic `USB_DEVICE_ATTACHED` launch is not implemented.
+- The application remains `2.0.0-alpha.1`. These engineering checks do not make it a production release or establish independent GNSS accuracy / scientific qualification.
+
 ## 2026-10-25 — Fusion Lab evidence, bounded history, and final verification receipt
 
 - Bounded on-screen session analysis to the newest 512 observations, avoiding full-history materialization in the UI. This changes the displayed/analysed window; it is not equivalent to full-history scientific analysis.
