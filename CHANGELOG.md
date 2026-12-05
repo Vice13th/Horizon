@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-06 - Engineering documentation expansion
+
+- Added module/API reference, data contracts, Room schema and migration notes, timestamp/unit/provenance semantics, and source-to-test traceability.
+- Added session/service/analysis/USB state machines, protocol payload layouts, serial transport bounds, error paths, and an explicit note that USB attach does not auto-launch the Android app.
+- Added clean developer setup, Android/firmware build and test commands, migration/protocol/model change workflows, troubleshooting and release gates.
+- Expanded Neural Lab research documentation with distinct model tasks, paper references, dataset provenance/licensing blockers, label-identifiability warnings and model promotion gates.
+- Added direct dependency/license provenance and supply-chain readiness notes; updated contribution/security guidance, firmware docs and repository documentation navigation.
+- Documentation-only change: no application, firmware, model, dataset, APK or hardware state was changed. No physical OTG test or board flash was performed.
+- Validation and test results are recorded in docs/BUILD_AND_VALIDATION.md and the final documentation handoff.
+
+
 ## 2026-10-25 — Fusion Lab evidence, bounded history, and final verification receipt
 
 - Bounded on-screen session analysis to the newest 512 observations, avoiding full-history materialization in the UI. This changes the displayed/analysed window; it is not equivalent to full-history scientific analysis.

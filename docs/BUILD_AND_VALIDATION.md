@@ -40,7 +40,6 @@ Expected output:
 `app/build/outputs/apk/primary/debug/app-primary-debug.apk`
 
 Package identity:
-- Debug application ID: `horizon.observatory.v2.debug`
 - debug: `horizon.observatory.v2.debug`;
 - release application ID: `horizon.observatory.v2`;
 - version: `2.0.0-alpha.1` (versionCode 2).
@@ -83,14 +82,14 @@ The following evidence was collected on the Hive Windows workstation against sou
 | App debug assembly | BUILD SUCCESSFUL | Debug APK assembled |
 | ESP32 Arduino compile | Exit 0; program 947,313 bytes; globals 48,816 bytes | Firmware source compiled |
 | ESP32 image-info | Valid image, 4 MiB flash target, checksum/hash validation passed | Binary structure validation, not board flashing |
-| Repository quality | PASS; 465 tracked files, 31 active Markdown files, 0 failures/warnings | Static repository consistency only |
-| Candidate CMake host tests | Blocked: no C++ compiler found by CMake | No host-test pass is claimed |
+| Repository quality | PASS; 473 tracked files, 39 active Markdown files, 0 failures/warnings | Static repository consistency only |
+| CMake host protocol tests | PASS in Debug; MSVC 19.44.35229.0, CTest 1/1, 8 test groups | Release config currently fails because NDEBUG disables assert-based test expressions under /WX; use Debug |
 
 The app test log emitted Gradle 8.11.1 deprecation and Android SDK XML version warnings, plus nullable warnings in `ResilienceArchitectureFitnessTest`. These did not fail the build.
 
-Recursive link validation over all 31 Markdown files checked 27 relative links and found zero broken links; no trailing whitespace remained.
+Documentation refresh validation: 39 Markdown files, 104 relative links checked, zero broken links, zero unbalanced code fences, zero replacement-character encoding errors; git diff --cached --check passed.
 
-A single combined forced Gradle run of all four test tasks completed successfully in 2m 30s. The JUnit XML totals are 751 tests, zero failures, zero errors and three skipped tests: app 719, OrbitCore bridge 13, Neural Lab parser/UI 15, and Neural Lab contracts 4.
+A single combined forced Gradle run of all four test tasks completed successfully. The forced Gradle rerun completed in 3m 04s with 82 tasks executed. JUnit XML totals are 751 tests, zero failures, zero errors and three skipped tests: app 719, OrbitCore bridge 13, Neural Lab parser/UI 15, and Neural Lab contracts 4.
 
 ## 7. What these checks do not prove
 
@@ -101,6 +100,16 @@ A single combined forced Gradle run of all four test tasks completed successfull
 - no integrity/protection-level qualification;
 - no active neural inference, model calibration or cross-device generalization;
 - no live RF/Wi-Fi/BLE behavior acceptance;
-- no C++ host-test pass unless the host test is rerun with a working compiler.
+- no Release-configuration C++ host-test pass; the Debug CMake/CTest configuration passed, while Release currently disables assert-based checks and fails under warnings-as-errors.
 
 For device acceptance, record the exact phone, Android version, board, USB-UART bridge, permission result, protocol exchange, heartbeat and failure/recovery behavior. Keep the hardware evidence separate from source compilation.
+
+## Related engineering references
+
+- [Developer guide](DEVELOPER_GUIDE.md)
+- [Module/API reference](API_REFERENCE.md)
+- [Data contracts](DATA_CONTRACTS.md)
+- [State machines and protocols](STATE_MACHINES.md)
+- [Traceability matrix](TRACEABILITY_MATRIX.md)
+- [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md)
+- [Documentation index](README.md)

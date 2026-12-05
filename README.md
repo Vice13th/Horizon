@@ -105,3 +105,15 @@ Start at the [documentation index](docs/README.md). Current implementation statu
 ## License
 
 The root project is MIT-licensed. See [LICENSE](LICENSE) and retain third-party notices in their respective modules.
+
+## Detailed engineering references
+
+The [documentation index](docs/README.md) links the full engineering set:
+- [Module/API reference](docs/API_REFERENCE.md)
+- [Data contracts, schemas, timestamps and units](docs/DATA_CONTRACTS.md)
+- [State machines and USB protocol](docs/STATE_MACHINES.md)
+- [Neural/GNSS research register](docs/research/NEURAL_GNSS_RESEARCH_REGISTER.md)
+- [Developer guide](docs/DEVELOPER_GUIDE.md)
+- [Source/test traceability](docs/TRACEABILITY_MATRIX.md)
+- [Glossary](docs/GLOSSARY.md)
+- [Dependency versions, licenses and SBOM/locking gaps](docs/DEPENDENCIES_AND_LICENSES.md)

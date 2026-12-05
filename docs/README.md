@@ -1,31 +1,40 @@
 # Horizon documentation index
 
-This index separates current implementation references from historical research/design records. Read the status document before interpreting any research or verification result.
+Read the capability status first, then use the engineering references for implementation details. Every document describes the current source boundary and must distinguish observed, derived, predicted, model-generated, research-only and unverified behavior.
 
 ## Start here
 
 | Document | What it answers |
 |---|---|
-| [System architecture](architecture/SYSTEM_ARCHITECTURE.md) | Components, ownership, runtime wiring, data flow and trust boundaries |
+| [System architecture](architecture/SYSTEM_ARCHITECTURE.md) | Runtime components, ownership, wiring, data flow and trust boundaries |
+| [Module/API reference](API_REFERENCE.md) | Gradle module graph, interfaces, primary entry points and dependency boundaries |
+| [Data contracts](DATA_CONTRACTS.md) | DTO fields, Room entities, timestamp domains, units, provenance and compatibility |
+| [State machines and protocols](STATE_MACHINES.md) | Session/service transitions, analysis generations, USB connection and frame protocol |
 | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) | GNSS timing, pseudorange, WLS, Fusion statistics and orbit geometry |
-| [Neural Lab and ML status](neural-lab/README.md) | What is implemented, what research exists, model families and promotion gates |
+| [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
+| [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
+| [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
+| [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
-| [Android–ESP32 system architecture](architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md) | USB Host transport, UART framing, messages and firmware behavior |
-| [GNSS SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md) | Solver input contract, equations, abstention and validation requirements |
-| [Raw GNSS pipeline gate](architecture/RAW_GNSS_SPP_PIPELINE_DESIGN_2026-10-27.md) | Timing, ephemeris and independent positioning validation gates |
-| [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md) | Observation and feature data contract |
-| [Scientific methods](architecture/SCIENTIFIC_METHODS.md) | Statistical and scientific method notes |
+| [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
+| [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
-## Architecture decision records
+## Architecture and domain references
 
+- [Android–ESP32 system architecture](architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md): USB Host transport, UART framing, messages and firmware behavior.
+- [GNSS SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md): solver input contract, equations, abstention and validation requirements.
+- [Raw GNSS pipeline gate](architecture/RAW_GNSS_SPP_PIPELINE_DESIGN_2026-10-27.md): timing, ephemeris and independent positioning validation gates.
+- [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md): observation and feature data contract.
+- [Scientific methods](architecture/SCIENTIFIC_METHODS.md): statistical and scientific method notes.
 - [ADR-001 — SGP4/SDP4 backend](adr/ADR-001-sgp4-sdp4-backend.md): accepted integration boundary; propagation accuracy acceptance remains separately gated.
 
 ## Historical and research documents
 
-Files with dates in their names preserve the scope and evidence state of their original research sessions. They are not automatically current implementation specifications. In particular:
-- `FUSION_LAB_DEEP_RESEARCH_DESIGN_2026-10-25.md` and related research registers describe a design/research track, not proof that every proposed estimator is implemented.
-- The raw GNSS/SPP design record is retained for its gate history; the current code boundary is summarized in the updated [GNSS SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md).
+Files with dates in their names preserve the scope and evidence state of their original research sessions. They are not automatically current implementation specifications.
+
+- FUSION_LAB_DEEP_RESEARCH_DESIGN_2026-10-25.md and related research registers describe a design/research track, not proof that every proposed estimator is implemented.
+- The raw GNSS/SPP design record is retained for gate history; the current code boundary is summarized in the updated GNSS SPP/WLS baseline.
 - Private Neural Lab datasets, model weights, checkpoint files and private training manifests are not distributed in this repository.
 
 ## Evidence vocabulary

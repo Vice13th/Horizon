@@ -31,7 +31,7 @@ The Android codec is in `app/src/main/kotlin/horizon/observatory/acquisition/mic
 - Sequence numbers: 16-bit; duplicate and stale/out-of-order frames are rejected.
 - Message types: HELLO, CAPABILITIES, HEARTBEAT, PING, PONG, COMMAND, ACK, TELEMETRY and ERROR. A defined message type is not proof that every operation is implemented.
 
-The detailed Android transport, payload layouts and validation boundary are documented in [Android–ESP32 system architecture](../docs/architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md).
+The detailed Android transport, payload layouts and validation boundary are documented in [Android–ESP32 system architecture](../docs/architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md), [state machines and protocols](../docs/STATE_MACHINES.md), and the [developer guide](../docs/DEVELOPER_GUIDE.md). The current Android app does not auto-launch on USB attach; see the state-machine document for the manifest/permission boundary.
 
 ### Build
 

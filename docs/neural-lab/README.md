@@ -163,3 +163,7 @@ Recommended state progression:
 - **ACTIVE:** only after independent scientific validation, calibrated uncertainty, OOD/abstention, device acceptance and explicit release approval.
 
 The public code currently provides the OFF/SHADOW/guardrail policy seam, but no model runtime is connected. The shipped Neural Lab remains a CSV inspection feature.
+
+## Research references and dataset register
+
+The public/private boundary, research-paper notes, dataset provenance/licensing audit and model promotion gates are maintained separately in the [Neural/GNSS research register](../research/NEURAL_GNSS_RESEARCH_REGISTER.md). The register distinguishes published methods from Horizon experiments and does not imply deployment.
