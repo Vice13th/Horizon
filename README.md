@@ -64,15 +64,15 @@ Requirements: JDK 17, Android SDK platform/build tools 36, and network access to
 Linux/macOS:
 
 ```sh
-./gradlew :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:test --no-daemon --max-workers=1 --no-parallel
-./gradlew :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel
+./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
+./gradlew :app:assemblePrimaryDebug --no-daemon
 ```
 
 Windows PowerShell:
 
 ```powershell
-.\gradlew.bat :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:test --no-daemon --max-workers=1 --no-parallel
-.\gradlew.bat :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
+.\gradlew.bat :app:assemblePrimaryDebug --no-daemon
 ```
 
 A Gradle task reported as `NO-SOURCE`, `UP-TO-DATE` or skipped must not be counted as a freshly executed test body. Record the exact commit, task output, environment and artifacts for any new verification claim.
