@@ -17,29 +17,26 @@ The legacy `Vice13th/Horizon-Observatory` repository was created at 08:58:56 UTC
 
 These records establish the earliest verifiable GitHub baseline located in this audit. They do not establish the date on which the original concept was first conceived.
 
-- [Legacy repository](https://github.com/Vice13th/Horizon-Observatory)
-- [Initial commit](https://github.com/Vice13th/Horizon-Observatory/commit/5c9a3d0221cf06e3d928d46d7527e76c792ad848)
-- [Initial clean baseline](https://github.com/Vice13th/Horizon-Observatory/commit/423577893094216aab6e4acc97bd600509ac94c3)
-- [Master roadmap commit](https://github.com/Vice13th/Horizon-Observatory/commit/2795c7de92b8d43f7a9f814a737e382f9428a63e)
+- **Archive:** `Vice13th/Horizon-Observatory` (private at the 2026-12-05 audit; accessible only to authorized collaborators).
+- **Initial commit (private archive record):** `5c9a3d0221cf06e3d928d46d7527e76c792ad848`.
+- **Initial clean baseline (private archive record):** `423577893094216aab6e4acc97bd600509ac94c3`.
+- **Master roadmap commit (private archive record):** `2795c7de92b8d43f7a9f814a737e382f9428a63e`.
 
 ### 2026-10-24 — Horizon Parallel implementation enters the canonical repository
 
-The legacy repository's README and merge history identify `Vice13th/Horizonparallell` as the source repository for the approved Horizon Parallel implementation. That implementation was integrated at the canonical repository root through migration PR #9. The merge commit is `e6dd76b`, dated 2026-10-24 20:26:05 UTC.
+The authorized legacy repository README and merge history identify `Vice13th/Horizonparallell` as the source repository for the approved Horizon Parallel implementation. Both that source repository and the destination `Vice13th/Horizon-Observatory` archive were private at the 2026-12-05 audit. The authorized archive records that migration PR #9 integrated the Horizon Parallel implementation at the canonical repository root. Its merge commit is `e6dd76b1ee99e3767c08eed2ce7a41f65732d9a6`, dated 2026-10-24 20:26:05 UTC.
 
-This is the verifiable transition from the earlier Horizon Observatory codebase to the canonicalized Horizon Parallel implementation. The merge record establishes a source-code integration milestone, not scientific release qualification.
+This is an owner-visible source-code integration milestone, not a publicly browsable record and not scientific release qualification.
 
-- [Horizon Parallel source repository](https://github.com/Vice13th/Horizonparallell)
-- [PR #9 — canonical migration (merged)](https://github.com/Vice13th/Horizon-Observatory/pull/9)
-- [PR #9 merge commit](https://github.com/Vice13th/Horizon-Observatory/commit/e6dd76b1ee99e3767c08eed2ce7a41f65732d9a6)
+- **Source archive:** `Vice13th/Horizonparallell` (private at the audit).
+- **Migration PR #9:** merged 2026-10-24 (private legacy record).
+- **Merge commit:** `e6dd76b1ee99e3767c08eed2ce7a41f65732d9a6` (private legacy record).
 
 ### 2026-10-24 to 2026-10-25 — canonical product identity review
 
-PR #10, **Canonicalize Horizon Observatory as the sole Android product**, was opened on 2026-10-24 at 22:55:29 UTC. Its stated scope included consolidating the Android implementation under one Horizon Observatory identity, removing the separate TS/T1/Parallel installation identities, retaining the OrbitCore bridge as a normal app dependency, and adding repository consistency checks.
+PR #10, **Canonicalize Horizon Observatory as the sole Android product**, was opened in the private legacy repository on 2026-10-24 at 22:55:29 UTC. Its stated scope included consolidating the Android implementation under one Horizon Observatory identity, removing the separate TS/T1/Parallel installation identities, retaining the OrbitCore bridge as a normal app dependency, and adding repository consistency checks.
 
-The latest recorded PR head inspected for this history was `a2bec001df26540951905e4a813b8d847832e7ab`, dated 2026-10-25. PR #10 was still **open and unmerged** at the 2026-12-05 audit. It must not be described as a completed merge.
-
-- [PR #10 — canonical product identity review (open)](https://github.com/Vice13th/Horizon-Observatory/pull/10)
-- [PR #10 recorded head commit](https://github.com/Vice13th/Horizon-Observatory/commit/a2bec001df26540951905e4a813b8d847832e7ab)
+The latest recorded PR head inspected for this history was `a2bec001df26540951905e4a813b8d847832e7ab`, dated 2026-10-25. PR #10 was still **open and unmerged** at the 2026-12-05 audit. It must not be described as a completed merge. Because the legacy repository is private, this PR reference is owner-visible evidence rather than a public link.
 
 ### 2026-12-05 — new public Horizon source snapshot
 
@@ -83,4 +80,4 @@ These boundaries matter: board flash verification does not prove phone OTG; PC-s
 
 ## Evidence sources
 
-The timeline above is based on GitHub repository metadata, the legacy repository README, commit records, PR #9 and PR #10, the public snapshot commit and the architecture/source files in this repository. Hardware and application acceptance boundaries are drawn from the dated project verification record current on 2026-12-05.
+The timeline combines two evidence classes: (1) owner-visible metadata, README, commit and PR records in private legacy repositories, which public readers cannot independently open; and (2) the publicly accessible 2026-12-05 snapshot and its source/architecture documents. Hardware and application acceptance boundaries are drawn from the dated project verification record current on 2026-12-05.
