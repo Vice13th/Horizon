@@ -1,0 +1,144 @@
+# Horizon Observatory 2 — system architecture
+
+**Source baseline:** public source snapshot `0672a07aec6096766ca9cdfebd27485de6a20fcc`
+**Scope:** describes the source tree and runtime paths in this repository. It is not a hardware acceptance or scientific qualification certificate.
+
+## 1. System responsibilities
+
+Horizon combines an Android observation application, deterministic analysis modules, an orbital prediction subsystem, an optional ESP32 serial coprocessor and a bounded Neural Lab intake feature.
+
+The central design rule is to preserve the distinction between:
+- **observed evidence** (receiver callbacks and sensor/radio observations),
+- **derived diagnostics** (statistics, correlations and pseudorange timing calculations),
+- **predictions** (catalog-based orbital propagation),
+- **experimental model output** (not active in this public build).
+
+These categories must not be silently substituted for one another. A predicted satellite position is not an observed GNSS measurement; a robust outlier is not a fault diagnosis; and a mathematically converged SPP result is not independently verified truth.
+
+## 2. Runtime composition
+
+`HorizonApplication` creates the manual composition root `HorizonContainer`. The container owns or wires the database, repositories, persistence queue, live observation bus, acquisition sources, analysis engine, Fusion port, export engine, orbit catalog pipeline, propagation adapter and orientation provider.
+
+~~~mermaid
+flowchart TB
+    APP[HorizonApplication] --> C[HorizonContainer]
+    C --> DB[Room AppDatabase]
+    C --> Q[ObservationPersistenceQueue]
+    C --> BUS[LiveObservationBus]
+    C --> SRC[Acquisition sources]
+    C --> ANALYSIS[SessionAnalysisEngine]
+    C --> FUSION[SessionAnalysisCoordinator / Fusion port]
+    C --> ORBIT[Orbit catalog + prediction use cases]
+    C --> EXPORT[ExportEngine]
+    UI[MainActivity / Compose screens] --> C
+    SRC --> Q
+    Q --> DB
+    BUS --> FUSION
+    DB --> ANALYSIS
+    DB --> FUSION
+    ORBIT --> UI
+    ANALYSIS --> UI
+    FUSION --> UI
+~~~
+
+The UI owns presentation and user intent. Acquisition lifecycle, persistence and analysis are delegated to sources, services, repositories and engines rather than being implemented as view-only calculations.
+
+## 3. Android application layers
+
+### Presentation
+- `MainActivity` hosts the application navigation and Compose screens.
+- Compose/Material 3 renders observation, analysis, orbit and microcontroller views.
+- `NeuralLabScreen` is a local CSV import/summary surface.
+- `MicrocontrollerControlScreen` exposes the optional coprocessor control/diagnostic flow.
+
+### Acquisition
+The app contains source components for:
+- Android location fixes and raw GNSS measurement/status/navigation callbacks;
+- GNSS clock and antenna metadata where supported by the Android API/device;
+- sensors;
+- cellular cell information;
+- Wi-Fi and BLE scan sources;
+- USB serial communication with the ESP32 coprocessor.
+
+Availability is capability- and permission-dependent. Constructing a source does not mean that it is started. In particular, Wi-Fi/BLE scan sources are not automatically started by ordinary GNSS collection.
+
+### Domain and evidence
+Observation records carry type, source/provider, sequence, timestamps, timestamp domain, evidence status and provenance. Event-time joins must use the recorded event identity/domain rather than assuming that wall-clock timestamps from different sources are interchangeable.
+
+### Persistence
+Room stores sessions, observations and orbit catalog data. The database schema is versioned; migrations and exported schemas are compatibility boundaries. The observation queue bounds persistence work and keeps database writes away from callback/UI hot paths.
+
+### Analysis
+`SessionAnalysisEngine` derives session-level summaries, including:
+- GNSS counts and C/N0 statistics;
+- GNSS-domain correlation output;
+- GPS L1 C/A pseudorange derivation summary and abstention reasons;
+- cellular RSRP and serving-cell summaries;
+- sensor magnitude and acquisition/timestamp diagnostics;
+- AGC source, range and variation summaries;
+- sequence gaps and source/ingestion timestamp regressions.
+
+`FusionAnalysisEngine` performs bounded event-time association, source freshness and robust statistical screening. Its implementation explicitly does not claim a common physical state. It is not an ESKF or factor-graph estimator.
+
+## 4. Orbital prediction subsystem
+
+The orbit path is distinct from live GNSS acquisition:
+
+1. The orbit catalog fetcher retrieves records only when a caller explicitly invokes ingestion.
+2. The catalog source persists parsed OMM/orbital elements through Room.
+3. An identity resolver maps catalog identity to satellite identity. The resolver starts empty unless the operator imports an identity table; unmatched satellites remain unmatched rather than being guessed.
+4. `SatellitePredictionUseCase` checks catalog/data staleness and calls the app-owned `OrbitPropagationEngine`.
+5. `Sgp4Sdp4PropagationEngine` delegates through `orbitcore-bridge` to `orbitcore-v2`. If the runtime backend cannot be loaded, the explicit unavailable backend is used.
+6. Propagated inertial state is transformed to Earth-fixed and local ENU coordinates for azimuth/elevation/range presentation.
+
+Orbit catalog fetch is not an automatic telemetry upload. Predicted state is labeled as derived/predicted and must remain separate from observed GNSS evidence.
+
+## 5. GNSS processing boundaries
+
+The current app has a staged but incomplete positioning path:
+
+- `GnssObservationSource` captures Android raw measurements and clock/navigation observations.
+- `GpsRawObservationAdapter` joins raw measurement and clock rows by exact `eventElapsedRealtimeNanos`.
+- `GpsPseudorangeDeriver` derives a diagnostic GPS L1 C/A code range when strict eligibility checks pass.
+- `SessionAnalysisEngine` reports derivation counts and abstention reasons.
+- `SppWlsBaseline` is a separate numerical solver for already-derived pseudoranges and supplied satellite ECEF states.
+
+The final solver is not called by the raw-observation adapter or session analysis engine. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot.
+
+## 6. Neural Lab boundary
+
+The public `:neural-lab` module contains a bounded streaming parser for user-selected GNSSLogger Raw CSV and a Compose summary panel. It reports row counts, constellation/SVID counts, C/N0 summary and a bounded sample of parse issues. It does not retain the selected source URI or raw rows.
+
+The `:neural-lab-contracts` module defines the parser's immutable result types and Android constellation/SVID validation. It is not a neural inference contract.
+
+A separate `GnssMlPolicy` seam exists under `app/analysis/ml`. It validates model/feature hashes, input shape, missing masks, finite outputs, uncertainty and confidence guardrails. It defaults to OFF; SHADOW cannot change the legacy value. No model backend, model asset or runtime call site is wired in this public source. See [Neural Lab and ML status](../neural-lab/README.md).
+
+## 7. ESP32 USB serial boundary
+
+The Android app uses USB Host APIs and the CP210x USB-UART driver boundary. The serial driver transports bytes; the Horizon protocol codec validates frames and message semantics.
+
+The ESP32 firmware:
+- initializes UART at 115200 baud, 8-N-1;
+- decodes bounded COBS frames and validates CRC-16/CCITT-FALSE;
+- handles HELLO/CAPABILITIES and PING/PONG;
+- emits a periodic heartbeat with uptime, AP station count and heap counters;
+- rejects generic COMMAND messages in this milestone.
+
+SoftAP is disabled unless a local untracked `secrets.h` provides a valid password. The source does not contain production credentials. End-to-end phone/board OTG operation requires separate physical acceptance.
+
+## 8. Threading, lifecycle and resource limits
+
+- Android callbacks should be normalized and moved into bounded asynchronous/persistence paths.
+- Long-running acquisition is managed through the service lifecycle and explicit user/session state.
+- Serial reads are framed from a byte stream; a USB read boundary is not a protocol-frame boundary.
+- Parser input is bounded (file, line and row limits) to avoid unbounded allocation from user-selected documents.
+- Fusion association output is capped; omitted pairs are reported rather than materialized without bound.
+- Orbit fetch/ingestion is explicit rather than an implicit startup network operation.
+
+## 9. Security and evidence boundaries
+
+- Never commit `secrets.h`, API credentials, private GNSS data, model checkpoints, local device identifiers or full flash dumps.
+- App diagnostic redaction does not sanitize independent backups, exports or binary artifacts.
+- A successful build or unit test is not a device acceptance test.
+- A model-policy unit test is not evidence that a trained model is packaged or invoked.
+- A source-level USB implementation is not proof of OTG compatibility on every Android OEM/device.

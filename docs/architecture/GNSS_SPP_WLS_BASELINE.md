@@ -1,79 +1,72 @@
-# GNSS-only SPP/WLS baseline — contract and validation gates
+# GNSS pseudorange and SPP/WLS — current implementation boundary
 
-**Status:** Experimental pure-Kotlin numeric core, local-only. Not connected to Android raw GNSS acquisition or the Fusion UI. Synthetic tests only; no real-world positioning accuracy is claimed.
+**Status:** GPS L1 C/A pseudorange derivation and raw-observation adapter are implemented as diagnostic components. The single-epoch SPP/WLS solver is implemented as an isolated numerical core with synthetic tests. The full raw-GNSS-to-PVT chain is not connected.
 
-## 1. Scope
+## 1. Current code components
 
-SppWlsBaseline solves a single measurement epoch using one constellation and four unknowns:
+- `acquisition/gnss/GnssObservationSource.kt`: captures Android GNSS measurement, clock and navigation-message observations with event-time context.
+- `analysis/gnss/GpsPseudorangeDeriver.kt`: derives GPS L1 C/A code pseudorange from a typed measurement and matching clock sample.
+- `analysis/gnss/GpsRawObservationAdapter.kt`: joins persisted clock and measurement rows by exact `eventElapsedRealtimeNanos`, tracks clock continuity and returns a bounded summary with abstention reasons.
+- `analysis/SessionAnalysisEngine.kt`: invokes the adapter and includes the result in the session analysis snapshot.
+- `analysis/gnss/SppWlsBaseline.kt`: separate four-state single-epoch weighted least-squares solver for already-derived pseudoranges and supplied satellite ECEF coordinates.
 
-- Receiver ECEF position [x_r, y_r, z_r] in metres.
-- One receiver clock bias b_r in metres relative to that epoch's constellation time.
+The adapter does not invoke `SppWlsBaseline`; the solver is not the live positioning output of the app.
 
-It receives already-derived pseudoranges, satellite ECEF coordinates, per-observation standard deviations, and explicit corrections. It does not parse Android GnssMeasurement callbacks, decode navigation messages, create satellite ephemerides, or derive pseudorange from Android clock fields.
+## 2. GPS L1 C/A derivation contract
 
-## 2. Observation and model contract
+Only GPS constellation, code type `C`, and the nominal GPS L1 carrier frequency are accepted. Required clock/measurement evidence includes:
+- TimeNanos, negative FullBiasNanos and finite BiasNanos;
+- a consistent HardwareClockDiscontinuityCount segment;
+- received satellite time within a GPS week;
+- GPS code-lock and TOW-decoded flags;
+- no GPS millisecond ambiguity;
+- finite TimeOffsetNanos and positive received-SV-time uncertainty.
 
-For a single, internally consistent constellation/time system, the modeled code pseudorange is:
+The timing path uses integer nanosecond arithmetic for week normalization before conversion to seconds. The pseudorange is $P=c\Delta t$, with Android FullInterSignalBiasNanos subtracted when present. Satellite-only ISB is not applied a second time. The primary uncertainty uses received-SV-time uncertainty only; Full-ISB uncertainty remains separately reported.
 
-P̂ᵢ = ρᵢ(x_r, x_s,ᵢ) + b_r − b_s,ᵢ + dᵢ
+All missing, unsupported, ambiguous, discontinuous, non-finite or non-physical cases abstain with a reason code. See [Numerical pipelines](../computation/NUMERICAL_PIPELINES.md) for the complete equations.
 
-where:
+## 3. SPP/WLS input model
 
-- ρᵢ is Euclidean geometric range from the receiver trial state to the supplied satellite ECEF coordinates. Satellite coordinates must already be expressed in a consistent ECEF frame, with transmit-time state and Earth-rotation/Sagnac treatment completed by the upstream provider where required.
-- b_r is receiver clock bias in metres.
-- b_s,ᵢ = c·δt_s,ᵢ is the satellite clock bias in metres and is subtracted by this model.
-- dᵢ is a signed additive pseudorange model correction in metres (for example, modeled ionospheric and tropospheric terms, plus any other explicitly defined signal corrections). Its sign and time/signal convention must be documented by the producer.
-- σᵢ > 0 is the standard deviation in metres used for weighting; it must account for the actual upstream observation quality model, not just a convenient constant.
+The solver expects a single epoch with:
+- pseudorange $P_i$ in metres;
+- satellite ECEF coordinates in metres;
+- positive standard deviation $\sigma_i$ in metres;
+- satellite clock correction $b_{s,i}=c\delta t_{s,i}$ in metres;
+- signed additive correction $d_i$ in metres.
 
-The core minimizes weighted squared residuals using weights wᵢ = 1/σᵢ² and a Gauss–Newton update to the 4-state vector. It reports residuals, weighted RMS, maximum absolute normalized residual, iteration count, and a Gaussian-elimination pivot-ratio stability proxy. That proxy is not a formal matrix condition number. The implementation currently does not emit the full covariance matrix.
+The unknown vector is $[x_r,y_r,z_r,b_r]^T$, where receiver position and receiver clock bias are in metres.
 
-## 3. Deliberate abstention rules
+$$
+\hat P_i=\rho_i+b_r-b_{s,i}+d_i,
+\qquad
+v_i=P_i-\hat P_i,
+\qquad
+w_i=1/\sigma_i^2
+$$
 
-The core returns a non-solution status rather than a position when:
-- Fewer than four valid observations are supplied.
-- Any required numeric input or correction is invalid/non-finite, or the uncertainty is non-positive.
-- The same constellation/SVID identity appears more than once in an epoch.
-- More than one constellation is mixed into the four-state model. There are no inter-system clock-bias states; adding a second constellation requires explicit extra state(s) and enough observations/independent geometry.
-- The normal-equation solve is singular/unstable, iteration does not converge, or the maximum normalized residual exceeds the configured gate.
+The implementation uses Gauss–Newton linearization and solves the weighted design matrix using Householder QR with column pivoting. A one-sided Jacobi SVD of the small $R$ factor is used for numerical rank and 2-norm condition estimation. Normal equations are not formed.
 
-SppWlsResult.outcomeVerified remains false. SOLVED means only that the provided model and inputs passed the mathematical gates; it is not a certified user location, integrity guarantee, device-validation result, or evidence of improved accuracy.
+Default gates: at least four observations, up to 12 iterations, 1e-4 m update convergence, maximum normalized residual 8 and maximum design-matrix condition number 1e12. Mixed constellations and duplicate satellite identities are rejected.
 
-## 4. Required upstream GNSS pipeline (not implemented)
+## 4. Output meaning
 
-Before this core may be wired to Android measurements, separate typed components must implement and test the following:
+A `SOLVED` status means only that the supplied mathematical inputs passed the solver's numerical checks. It does not certify the physical correctness of satellite states/corrections or the accuracy of the returned ECEF state.
 
-1. **Measurement/time eligibility:** preserve constellation and signal identity, measurement state flags, receive-time uncertainty, satellite-time uncertainty, code-lock state, frequency, C/N0, and loss-of-lock/validity context. Do not replace unavailable Android fields with zero.
-2. **Pseudorange derivation:** use the Android GNSS clock contract (TimeNanos, FullBiasNanos, optional BiasNanos, hardware time offsets and time uncertainties) and satellite's received time-of-week, correctly resolving week/TOW rollover and supported tracking states. Reject unsupported states and ambiguous time conversion instead of fabricating a range.
-3. **Constellation time systems:** apply explicit GPS/Galileo/BeiDou/GLONASS/QZSS time relationships and signal-dependent delays as appropriate. A single clock state cannot silently absorb an unknown inter-system bias.
-4. **Navigation-message decoder:** decode supported broadcast ephemeris and clock parameters from received navigation data (or consume a separately verified navigation-data provider); raw message storage alone is not decoded ephemeris.
-5. **Satellite state at transmission epoch:** compute satellite state from the correct broadcast ephemeris, satellite clock, relativistic term and signal group delay; iterate signal transmission time as necessary; consistently account for Earth rotation between transmission and reception frames.
-6. **Corrections and uncertainty:** document ionosphere/troposphere model and sign, signal-specific code bias, multipath/NLOS screening, elevation/C/N0-based weighting, known hardware delays, and uncertainty propagation. A correction of unknown sign, epoch, or provenance must not be passed as a valid number.
-7. **Epoch policy and integrity:** require enough satellites with independent geometry, check geometric diversity, normalized residuals and the covariance/position uncertainty, and keep exclusion decisions traceable. Residuals alone do not guarantee integrity or detect coherent faults.
+The solver does not currently return a covariance matrix or DOP. Four observations for four unknowns provide no residual redundancy; the result exposes whether more than four observations were used.
 
-Android raw GNSS guide: https://developer.android.com/develop/sensors-and-location/sensors/gnss
-Android raw measurement guide: https://developer.android.com/static/develop/sensors-and-location/sensors/gnss/downloads/using_gnss_raw_measurements_on_android_devices.pdf
-GnssMeasurement API: https://developer.android.com/reference/android/location/GnssMeasurement
-GnssClock API: https://developer.android.com/reference/android/location/GnssClock
+## 5. Required upstream and validation work
 
-## 5. Validation plan before user-facing integration
+Before claiming an independent PVT solution:
+1. decode and qualify supported broadcast navigation messages into ephemerides;
+2. compute satellite clock and satellite ECEF state at signal transmission time;
+3. handle time systems, group delays, relativistic terms and Earth rotation consistently;
+4. define signal-specific ionosphere/troposphere corrections and uncertainty propagation;
+5. extend the state model explicitly before mixing constellations;
+6. validate with fixed, group-disjoint replay partitions and independent reference truth;
+7. report horizontal/vertical error distributions, availability, abstention, latency, power and device/OEM dependence;
+8. add covariance/DOP and integrity methods only with separately reviewed assumptions.
 
-- Unit tests for each clock/time conversion and each supported constellation/signal, including week boundary, rollover, missing optional fields, uncertainty thresholds, invalid tracking states, clock discontinuities and non-finite input.
-- Synthetic geometry with known state for solver correctness, singular/poor geometry, bad measurement outliers, uncertainty weighting, non-convergence and residual rejection.
-- Replay a public Smartphone Decimeter Challenge sequence with its epoch-matched ground truth; separately evaluate on a distinct dataset/field route to avoid tuning and reporting on the same sequence.
-- Compare against relevant available phone fused-location output and a documented reference implementation; report horizontal error median, 68th/95th percentile, outlier rate, availability, continuity, latency and time-to-first-fix.
-- Keep ablation and data provenance explicit. Do not transfer a published paper's accuracy improvement to Horizon.
-- Only after offline replay passes, integrate via an explicit capability gate. Device testing should use a user-authorized safe session and should record device/OEM, chipset and OS version.
+## 6. Existing tests and evidence
 
-Candidate reference literature/data:
-- Google Android raw GNSS documentation and Smartphone Decimeter Challenge: https://developer.android.com/develop/sensors-and-location/sensors/gnss
-- Weng & Ling (2023), Localization with Noisy Android Raw GNSS Measurements: https://arxiv.org/abs/2309.08936; reference research implementation (MATLAB): https://github.com/AILocAR/androidGnss
-- Park et al. (2023), Precise Position Estimation Using Smartphone Raw GNSS Data Based on Two-Step Optimization: https://doi.org/10.3390/s23031205
-- UrbanNav multi-sensor GNSS dataset paper: https://navi.ion.org/content/70/4/navi.602
-
-## 6. Present evidence
-
-- **VERIFIED (synthetic test):** six constructed observations can recover the designed four-state solution with the test's tolerance under the implemented single-constellation model.
-- **VERIFIED (guardrail tests):** insufficient-observation, duplicate-satellite, non-finite input and mixed-constellation cases abstain rather than returning a fix.
-- **NOT IMPLEMENTED:** Android callback → pseudorange → decoded ephemeris → satellite ECEF/clock → WLS end-to-end path; GNSS DOP; covariance output; replay/ground-truth evaluation; Fusion UI/service integration.
-- **UNVERIFIED:** any real-world error, integrity, availability, power or time-to-fix performance.
-- **Build/test receipt:** the latest recorded serialized gate is in `docs/verification/FUSION_LAB_EXECUTION_AUDIT_2026-10-25.md` and `docs/verification/HORIZON_DOCUMENTATION_AND_ARTIFACT_REFRESH_2026-10-25.md`: 88 Gradle tasks; 426 app tests, zero failures/errors, three skipped; Bridge passed; propagation-contract `NO-SOURCE`. This is software verification only and does not close the GNSS pipeline or ground-truth gates.
+Tests exercise GPS L1 C/A timing/clock eligibility, event-key adapter behavior, week normalization and the WLS solver's synthetic recovery/abstention/stability cases. They do not establish real-world position accuracy, live satellite-state correctness, NLOS detection or integrity.
