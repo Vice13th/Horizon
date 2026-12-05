@@ -6,7 +6,7 @@ Horizon Observatory 2 is a Kotlin-based Android application that brings observat
 
 - **Current source snapshot:** 2026-12-05
 - **Application version in this snapshot:** `2.0.0-alpha.1`
-- **Android support:** API 26+; target/compile SDK 36
+- **Configured minSdk:** API 26; target/compile SDK 36
 - **JVM target:** 17
 - **License:** MIT for project-owned code; third-party assets and datasets retain their own terms.
 
