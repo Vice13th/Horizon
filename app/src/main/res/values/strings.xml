@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Horizon Observatory</string>
+    <string name="studio_name">Vice 13th Labs</string>
+    <string name="about_title">ABOUT</string>
+    <string name="about_destination">About</string>
+    <string name="about_destination_summary">Version, build and studio information</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_build">Build %1$s · %2$s</string>
+</resources>

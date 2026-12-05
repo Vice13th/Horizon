@@ -1,0 +1,75 @@
+name: Android CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  canonical-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
+      - name: Verify required SDK packages
+        run: |
+          sdkmanager --list_installed
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/platforms/android-36"
+          test -d "$ANDROID_HOME/build-tools/36.0.0"
+      - name: Validate repository docs and canonical task usage
+        shell: pwsh
+        run: ./tools/CHECK_REPOSITORY_QUALITY.ps1
+      - name: Test canonical app and core modules
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
+      - name: Assemble canonical Horizon Observatory APK
+        run: ./gradlew :app:assemblePrimaryDebug --no-daemon
+      - name: Capture canonical APK provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/primary/debug/app-primary-debug.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -f "$apk"
+          test -x "$aapt"
+          test -x "$apksigner"
+          mkdir -p build/quality
+          sha256sum "$apk" > build/quality/app-primary-debug.apk.sha256
+          {
+            printf 'workflow_run_id=%s\n' "$GITHUB_RUN_ID"
+            printf 'workflow_event=%s\n' "$GITHUB_EVENT_NAME"
+            printf 'build_commit_sha=%s\n' "$GITHUB_SHA"
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              printf 'pull_request_head_sha=%s\n' "${{ github.event.pull_request.head.sha }}"
+            else
+              printf 'pull_request_head_sha=not-applicable\n'
+            fi
+            printf '\npackage_metadata:\n'
+            "$aapt" dump badging "$apk"
+            printf '\nsignature_verification:\n'
+            "$apksigner" verify --verbose --print-certs "$apk"
+          } > build/quality/app-primary-debug.provenance.txt
+      - name: Upload canonical APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-observatory-primary-debug-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/primary/debug/app-primary-debug.apk
+            build/quality/app-primary-debug.apk.sha256
+            build/quality/app-primary-debug.provenance.txt
+          if-no-files-found: error
+          retention-days: 14

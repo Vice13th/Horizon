@@ -1,0 +1,8 @@
+# Local-only Wi-Fi credential header and generated firmware outputs.
+secrets.h
+build/
+*.bin
+*.elf
+*.map
+*.hex
+*.uf2

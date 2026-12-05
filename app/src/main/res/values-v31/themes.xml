@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Horizon.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/horizon_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/horizon_splash_icon</item>
+        <item name="windowSplashScreenAnimationDuration">450</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/vice_13th_labs_branding</item>
+        <item name="postSplashScreenTheme">@style/Theme.Horizon</item>
+    </style>
+</resources>

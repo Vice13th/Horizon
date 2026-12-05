@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Horizon Observatory</string>
+    <string name="studio_name">Vice 13th Labs</string>
+    <string name="about_title">درباره</string>
+    <string name="about_destination">درباره</string>
+    <string name="about_destination_summary">نسخه، ساخت و اطلاعات استودیو</string>
+    <string name="about_version">نسخهٔ %1$s</string>
+    <string name="about_build">شمارهٔ ساخت %1$s · %2$s</string>
+</resources>
