@@ -50,7 +50,7 @@ $$
 The receive TOW in seconds is:
 
 $$
-t_{rx}=(T_{rx,ns}+Delta_o-B)\times10^{-9}
+t_{rx}=(T_{rx,ns}+\Delta_o-B)\times10^{-9}
 $$
 
 The satellite transmit TOW is:
@@ -114,18 +114,18 @@ $$
 \mathbf{x}=[x_r,y_r,z_r,b_r]^T
 $$
 
-where receiver ECEF position ((x_r,y_r,z_r)) and receiver clock bias (b_r) are in metres.
+where receiver ECEF position $(x_r,y_r,z_r)$ and receiver clock bias $b_r$ are in metres.
 
-For satellite (i):
+For satellite $i$:
 
 $$
 \hat P_i=\rho_i(\mathbf{x}_r,\mathbf{x}_{s,i})+b_r-b_{s,i}+d_i
 $$
 
-- (ho_i): Euclidean geometric range between receiver trial position and supplied satellite ECEF position, metres;
-- (b_{s,i}=c\delta t_{s,i}): satellite clock bias correction, metres, subtracted by the model;
-- (d_i): signed additive correction in metres, e.g. a separately modeled propagation correction;
-- (sigma_i>0): input standard deviation in metres.
+- $\rho_i$: Euclidean geometric range between receiver trial position and supplied satellite ECEF position, metres;
+- $b_{s,i}=c\delta t_{s,i}$: satellite clock bias correction, metres, subtracted by the model;
+- $d_i$: signed additive correction in metres, e.g. a separately modeled propagation correction;
+- $\sigma_i>0$: input standard deviation in metres.
 
 Residual:
 
@@ -141,7 +141,7 @@ $$
 
 ### 3.2 Linearization and numerical solve
 
-At each Gauss–Newton iteration, the weighted design row is:
+At each Gauss-Newton iteration, the weighted design row is:
 
 $$
 \mathbf{a}_i=
@@ -154,16 +154,16 @@ $$
 \end{bmatrix}
 $$
 
-and the weighted right-hand side is (v_i/\sigma_i).
+and the weighted right-hand side is $v_i/\sigma_i$.
 
-The implementation solves the weighted least-squares system directly with Householder QR and column pivoting. It does not form normal equations. A one-sided Jacobi SVD of the small (R) factor is used to estimate numerical rank and the 2-norm condition number.
+The implementation solves the weighted least-squares system directly with Householder QR and column pivoting. It does not form normal equations. A one-sided Jacobi SVD of the small $R$ factor is used to estimate numerical rank and the 2-norm condition number.
 
 Default numerical guards:
 - minimum observations: 4;
 - maximum iterations: 12;
-- position/clock update convergence threshold: (10^{-4}) m;
+- position/clock update convergence threshold: $10^{-4}$ m;
 - maximum normalized residual: 8;
-- maximum weighted design-matrix condition number: (10^{12}).
+- maximum weighted design-matrix condition number: $10^{12}$.
 
 At least four observations are needed for four unknowns, but residual redundancy is only available when more than four observations are used. The result exposes `residualRedundancyAvailable` accordingly.
 
@@ -208,7 +208,7 @@ $$
 z_{robust}=0.6744897501960817\cdot\frac{x_i-m}{MAD}
 $$
 
-The default review threshold is (|z_{robust}|\geq3.5). Groups with non-finite or zero MAD do not produce an outlier score.
+The default review threshold is $|z_{robust}|\geq3.5$. Groups with non-finite or zero MAD do not produce an outlier score.
 
 This is a robust statistical screen, not a calibrated probability, causal diagnosis, spoofing detector, NLOS classifier or integrity guarantee. Baseline contamination and non-stationarity can change its behavior.
 
@@ -219,7 +219,7 @@ This is a robust statistical screen, not a calibrated probability, causal diagno
 - AGC minimum/maximum/spread and whether values are unavailable, constant or varying;
 - serving-cell RSRP in dBm when serving-cell rows exist, otherwise available cellular RSRP;
 - average visible satellite count and distinct satellite keys from GNSS status;
-- sensor vector magnitude (sqrt{x^2+y^2+z^2}) in the source unit;
+- sensor vector magnitude $\sqrt{x^2+y^2+z^2}$ in the source unit;
 - sequence gaps and source/ingestion timestamp regressions.
 
 These values characterize the collected data stream. They do not establish receiver calibration or independent signal truth. Android-reported SBAS visibility/used-in-fix is not evidence that SBAS corrections were decoded and applied.
@@ -248,7 +248,7 @@ $$
 el=\arcsin(U/r)
 $$
 
-Azimuth (normalized to ([0,2\pi))):
+Azimuth (normalized to $[0,2\pi)$):
 
 $$
 az=\operatorname{atan2}(E,N)
