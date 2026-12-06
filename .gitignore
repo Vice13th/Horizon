@@ -91,7 +91,7 @@ private-evidence/
 *.keystore
 
 # Private device backups and local credentials
-/firmware/backups/
+/microcontrollers/backups/
 **/secrets.h
 *.bin
 *.elf

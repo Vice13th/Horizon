@@ -12,7 +12,7 @@ flowchart TD
     NL --> NLC[":neural-lab-contracts"]
     OBR --> PC
     OBR -. runtimeOnly / reflection .-> OC[":orbitcore-v2"]
-    FW["firmware/ — independent embedded targets"]
+    FW["microcontrollers/ — ESP32 coprocessor firmware"]
 ~~~
 
 | Module | Role | Main contract | Dependency boundary |
@@ -23,8 +23,7 @@ flowchart TD
 | :propagation-contract | Kotlin/JVM interface module | Sgp4Sdp4Backend, Sgp4Sdp4Input, BackendResult, PropagationModelFamily | No Android dependency |
 | :orbitcore-bridge | Android library adapter | OrbitCoreSgp4Sdp4Backend | Compiles against propagation contract; OrbitCore is runtime-only and reflected |
 | :orbitcore-v2 | OrbitCore implementation | SGP4/SDP4 propagation classes | Runtime dependency; Kotlin metadata is isolated behind reflection |
-| firmware/esp32-horizon-coprocessor | ESP32 Arduino target | UART frame codec and message handlers | Independent embedded target |
-| firmware/HorizonUnoBridge | Arduino Uno target | Separate sketch | Not interchangeable with ESP32 firmware |
+| microcontrollers/esp32-horizon-coprocessor | ESP32 Arduino core 4.0.0; FQBN/profile pinned in sketch.yaml | UART frame codec and message handlers | Single active MCU firmware target |
 
 The app declares dependencies on propagation-contract, orbitcore-bridge and neural-lab. Neural Lab exports neural-lab-contracts. The bridge deliberately has no compile-time OrbitCore class references.
 

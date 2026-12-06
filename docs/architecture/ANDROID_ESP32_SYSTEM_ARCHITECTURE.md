@@ -29,7 +29,7 @@ The serial driver yields bytes only. Horizon's Kotlin protocol decoder owns fram
 ## Version 1 wire protocol
 
 Android: `app/src/main/kotlin/horizon/observatory/acquisition/microcontroller/MicrocontrollerProtocol.kt`
-Firmware: `firmware/esp32-horizon-coprocessor/protocol/MessageTypes.h` and `FrameCodec.h/.cpp`
+Firmware: `microcontrollers/esp32-horizon-coprocessor/protocol/MessageTypes.h` and `FrameCodec.h/.cpp`
 
 Each raw frame has an 11-byte header: protocol version (u8), type (u8), flags (u8), sequence (u16 little-endian), payload length (u16 little-endian), and device `millis()` timestamp (u32 little-endian). Payload is bounded at 128 bytes. CRC-16/CCITT-FALSE uses initial value `0xFFFF`, polynomial `0x1021`, transmitted little-endian. COBS encoding removes zero bytes; `0x00` terminates each frame on the UART stream.
 
@@ -41,7 +41,7 @@ Heartbeat payloads preserve compatibility with the earlier five-byte format. Cur
 
 ## ESP32 firmware
 
-`firmware/esp32-horizon-coprocessor/esp32-horizon-coprocessor.ino` starts UART, decodes incoming frames, handles HELLO/PING/error, and periodically sends heartbeat. `config/BoardConfig.h` defines 115200 baud, a 5-second heartbeat interval, AP channel 6 and a maximum of two stations.
+`microcontrollers/esp32-horizon-coprocessor/esp32-horizon-coprocessor.ino` starts UART, decodes incoming frames, handles HELLO/PING/error, and periodically sends heartbeat. `config/BoardConfig.h` defines 115200 baud, a 5-second heartbeat interval, AP channel 6 and a maximum of two stations.
 
 Wi-Fi SoftAP starts only when a local `secrets.h` provides a password meeting the firmware minimum-length check. Without it, Wi-Fi remains off. The credential file is local-only; only `secrets.example.h` belongs in version control. Never commit NVS data or a full raw flash dump.
 

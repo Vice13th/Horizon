@@ -4,7 +4,7 @@
 
 Horizon Observatory 2 is an Android-based GNSS, sensor and orbital-observation workbench. It collects time-stamped observations, preserves their provenance, computes bounded diagnostics, displays observed and predicted sky state, and can communicate with an optional ESP32 coprocessor over USB serial.
 
-This repository contains the Android application and Kotlin libraries, the OrbitCore SGP4/SDP4 propagation backend, experimental GNSS numerical components, the Neural Lab CSV intake feature, ESP32/Uno firmware sources, tests and engineering documentation.
+This repository contains the Android application and Kotlin libraries, the OrbitCore SGP4/SDP4 propagation backend, experimental GNSS numerical components, the Neural Lab CSV intake feature, the ESP32 coprocessor firmware source, tests and engineering documentation.
 
 > **Implementation boundary:** Horizon is not currently an end-to-end independent GNSS positioning receiver. Raw GNSS capture, GPS L1 C/A pseudorange derivation diagnostics, a synthetic-input SPP/WLS solver, event-time Fusion diagnostics and orbital prediction are distinct components. The raw-to-ephemeris-to-satellite-state-to-PVT chain is not complete. The public Neural Lab feature does not run a neural network.
 
@@ -71,9 +71,12 @@ Separate private research explored feature-reconstruction and candidate GNSS mod
 | `propagation-contract/` | App-owned propagation interfaces and result types |
 | `neural-lab/` | GNSSLogger CSV parser and Neural Lab UI |
 | `neural-lab-contracts/` | Immutable import summary and constellation contracts |
-| `firmware/esp32-horizon-coprocessor/` | ESP32 UART coprocessor and COBS/CRC16 protocol |
-| `firmware/HorizonUnoBridge/` | Separate Arduino Uno bridge target |
+| `microcontrollers/` | Dedicated embedded source area for the ESP32 coprocessor firmware, pinned build profile and host protocol tests |
 | `docs/` | Architecture, computation, GNSS export evidence, Neural Lab, build and validation documentation |
+
+## Microcontroller firmware
+
+All embedded source code is maintained separately from the Android application under [`microcontrollers/`](microcontrollers/README.md). This directory contains the single active MCU target: the ESP32 UART coprocessor, its pinned Arduino CLI build profile and host codec tests. Start with the [microcontroller source index](microcontrollers/README.md) for the build command, protocol contract, security boundary and validation limits.
 
 ## Build and test
 

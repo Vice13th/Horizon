@@ -42,9 +42,7 @@ AndroidX, Kotlin, Gradle, KSP, JUnit and other transitive artifacts are resolved
 
 ## 3. Firmware toolchain provenance
 
-The ESP32 sketch is compiled with Arduino CLI using FQBN esp32:esp32:esp32. The source-sync evidence records Arduino CLI 1.5.1. The repository build command pins the board family/FQBN, but this snapshot does not contain a complete machine-independent Arduino package index lock or an explicit ESP32 core version lock. Record Arduino CLI version, ESP32 core version, board options and compiler output with each release firmware build.
-
-The Arduino Uno bridge is a separate target. Do not reuse the ESP32 core version or protocol assumptions without checking its own build configuration.
+The ESP32 sketch uses the checked-in Arduino CLI sketch profile at `microcontrollers/esp32-horizon-coprocessor/sketch.yaml`. The profile pins FQBN `esp32:esp32:esp32`, Espressif ESP32 core 4.0.0 and the official Espressif package index URL; CI pins Arduino CLI 1.5.1. Profile-based compilation isolates the platform dependencies from globally installed cores. Record the Arduino CLI version, ESP32 core version, FQBN/menu options, compiler output and firmware SHA-256 with each release build. The profile does not configure upload parameters for an unidentified carrier board.
 
 ## 4. Locking, checksums and SBOM status
 

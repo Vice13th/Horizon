@@ -9,7 +9,7 @@ This document records reproducible commands and the limits of the available evid
 - Gradle Wrapper checked into the repository.
 - Current Android configuration: minSdk 26, targetSdk 36, compileSdk 36.
 - Kotlin/JVM target 17.
-- ESP32 firmware: Arduino CLI with Espressif ESP32 core installed; tested FQBN `esp32:esp32:esp32`.
+- ESP32 firmware: Arduino CLI 1.5.1; the checked-in `sketch.yaml` profile pins Espressif ESP32 core 4.0.0 and FQBN `esp32:esp32:esp32`.
 
 Dependency resolution may require network access. The current wrapper uses Gradle 8.11.1; the Kotlin Gradle plugin warns that a later Kotlin release will require at least Gradle 8.14.4.
 
@@ -51,12 +51,12 @@ A debug-signed APK is for development/testing, not a production release.
 From the repository root:
 
 ~~~shell
-arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32-horizon-coprocessor
+arduino-cli compile --clean --profile ci microcontrollers/esp32-horizon-coprocessor
 ~~~
 
 Without a local `secrets.h`, Wi-Fi SoftAP remains disabled. Do not create or commit a real credential in the repository. If a local credential is required for an authorized lab build, keep the file untracked and keep the resulting credential-bearing binary private.
 
-Host protocol tests are under `firmware/tests/host`. They require CMake and an installed C++ compiler (MSVC, Clang or GCC). A CMake configure failure caused by a missing compiler is an environment blocker, not a test pass.
+Host protocol tests are under `microcontrollers/tests/host`. They require CMake and an installed C++ compiler (MSVC, Clang or GCC). A CMake configure failure caused by a missing compiler is an environment blocker, not a test pass.
 
 ## 5. Repository documentation/consistency check
 

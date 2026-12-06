@@ -38,8 +38,7 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | Android USB transport | UsbSerialTransport.kt, MicrocontrollerTransport.kt | MicrocontrollerControllerTest | [Android–ESP32 architecture](architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md), [State machines](STATE_MACHINES.md) |
 | Kotlin frame codec and sequence tracker | MicrocontrollerProtocol.kt | MicrocontrollerProtocolTest | [State machines](STATE_MACHINES.md) |
 | Controller handshake/heartbeat | MicrocontrollerController.kt | MicrocontrollerControllerTest | [State machines](STATE_MACHINES.md) |
-| ESP32 C++ frame codec | firmware/esp32-horizon-coprocessor/protocol/FrameCodec.cpp | firmware/tests/host/FrameCodecTest.cpp (8 test groups) | [Firmware README](../firmware/README.md), [Developer guide](DEVELOPER_GUIDE.md) |
-| Arduino Uno bridge | firmware/HorizonUnoBridge/ | No shared ESP32 codec equivalence is assumed | [Firmware README](../firmware/README.md) |
+| ESP32 C++ frame codec | microcontrollers/esp32-horizon-coprocessor/protocol/FrameCodec.cpp | microcontrollers/tests/host/FrameCodecTest.cpp (8 test groups) | [Firmware README](../microcontrollers/README.md), [Developer guide](DEVELOPER_GUIDE.md) |
 
 ## 4. Verification evidence and exclusions
 

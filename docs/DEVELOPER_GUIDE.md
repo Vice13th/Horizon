@@ -87,19 +87,19 @@ Do not claim device-level validation from a successful JVM test run.
 Compile the ESP32 sketch:
 
 ~~~shell
-arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32-horizon-coprocessor
+arduino-cli compile --clean --profile ci microcontrollers/esp32-horizon-coprocessor
 ~~~
 
-The public example credential header is firmware/esp32-horizon-coprocessor/secrets.example.h. A real local secrets.h is ignored/untracked. Never commit Wi-Fi credentials, signing keys, private NVS data or credential-bearing binaries.
+The public example credential header is microcontrollers/esp32-horizon-coprocessor/secrets.example.h. A real local secrets.h is ignored/untracked. Never commit Wi-Fi credentials, signing keys, private NVS data or credential-bearing binaries.
 
 ## 5. C++ host protocol tests
 
-The CMake project is firmware/tests/host.
+The CMake project is microcontrollers/tests/host.
 
 ~~~shell
-cmake -S firmware/tests/host -B build/firmware-host
-cmake --build build/firmware-host --config Debug
-ctest --test-dir build/firmware-host -C Debug --output-on-failure
+cmake -S microcontrollers/tests/host -B build/microcontrollers-host -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/microcontrollers-host --config Debug
+ctest --test-dir build/microcontrollers-host -C Debug --output-on-failure
 ~~~
 
 It builds FrameCodecTest.cpp with the ESP32 FrameCodec.cpp using C++17 and warnings-as-errors. The executable contains eight test groups covering the CRC known answer, shared Kotlin/C++ golden vector, round-trip/endianness, invalid inputs, CRC/COBS rejection, stream splitting/concatenation/noise recovery, sequence wrap and sustained bounded input.
@@ -150,7 +150,7 @@ For any UART change:
 2. update ESP32 FrameCodec / message handlers;
 3. add or update shared golden vectors;
 4. test CRC, length, COBS, sequence wrap, split streams, malformed frames and bounded overflow;
-5. update [State machines and protocols](STATE_MACHINES.md) and firmware/README.md;
+5. update [State machines and protocols](STATE_MACHINES.md) and microcontrollers/README.md;
 6. only then perform physical hardware acceptance.
 
 Do not add a message type and imply its operation exists. The current firmware intentionally rejects generic COMMAND.

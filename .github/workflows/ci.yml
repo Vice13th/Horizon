@@ -8,6 +8,24 @@ concurrency:
   group: android-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  microcontroller-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.5.1"
+      - name: Compile ESP32 coprocessor from pinned sketch profile
+        run: arduino-cli compile --clean --profile ci microcontrollers/esp32-horizon-coprocessor
+      - name: Build and run host protocol tests
+        run: |
+          cmake -S microcontrollers/tests/host -B build/microcontrollers-host -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/microcontrollers-host --config Debug
+          ctest --test-dir build/microcontrollers-host -C Debug --output-on-failure
   canonical-app:
     runs-on: ubuntu-latest
     timeout-minutes: 45
