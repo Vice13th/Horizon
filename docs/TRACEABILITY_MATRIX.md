@@ -16,7 +16,7 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | SPP/WLS solver | analysis/gnss/SppWlsBaseline.kt | SppWlsBaselineTest, SppWlsQrStabilityTest | [SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md) |
 | Fusion temporal diagnostics | analysis/fusion/FusionAnalysisEngine.kt, FusionModels.kt, FusionEnginePort.kt | FusionAnalysisEngineTest, FusionEnginePortTest, FusionPrimaryProcessingIntegrationTest, FusionSnapshotDisplayPolicyTest | [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md), [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) |
 | Resilience and location publication | resilience/ package | ResilienceRuntimeTest, ResilienceFreshnessTest, ResilientLocationContractTest, SnapshotPublishGateTest | [Capability status](STATUS_AND_LIMITATIONS.md) |
-| Export and report integrity | export/ package | ReportExporterTest, SessionExportEligibilityPolicyTest, Android export round-trip/long-session tests | [System architecture](architecture/SYSTEM_ARCHITECTURE.md), [Developer guide](DEVELOPER_GUIDE.md) |
+| Export and report integrity | `export/ExportEngine.kt`, `export/GnssCorrelationSpool.kt`, `export/GnssDomainSnapshotJsonWriter.kt` | `ExportEngineTest`, `GnssCorrelationEngineTest`, `GnssDomainSnapshotJsonWriterTest`; target-device two-session archive parity/readback | [Bounded export pipeline](EXPORT_PIPELINE.md), [Data contracts](DATA_CONTRACTS.md), [System architecture](architecture/SYSTEM_ARCHITECTURE.md) |
 
 ## 2. Orbit and Neural Lab
 
@@ -42,6 +42,8 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | Arduino Uno bridge | firmware/HorizonUnoBridge/ | No shared ESP32 codec equivalence is assumed | [Firmware README](../firmware/README.md) |
 
 ## 4. Verification evidence and exclusions
+
+The 2026-12-06 alpha.2 public-source gate passed 756 JVM tests across four suites/tasks: app 724 (3 skipped), OrbitCore bridge 13, Neural Lab 15 and Neural Lab contracts 4; zero failures and zero errors. The propagation-contract task was NO-SOURCE and is not counted. The APK assembled and lint completed with 57 findings (53 warnings, 4 hints, 0 errors). Separately, TSK-039 target-device acceptance covered two persisted sessions (84,970 and 145,550 observations): exact GNSS snapshot parity, 13/13 member checksums, ZIP CRC, SQLite integrity and contiguous sequence checks passed. See [Bounded export pipeline](EXPORT_PIPELINE.md) for metrics and limits.
 
 The source-sync evidence recorded on 2026-12-06 reports 751 JVM tests across four Gradle test tasks: app 719 (3 skipped), OrbitCore bridge 13, Neural Lab 15 and Neural Lab contracts 4; zero failures and zero errors. The propagation-contract test task is NO-SOURCE and is not counted.
 

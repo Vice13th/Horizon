@@ -1,11 +1,13 @@
 # Capability status and limitations
 
-**Status snapshot:** source commit `0672a07aec6096766ca9cdfebd27485de6a20fcc`, reviewed 2026-12-06.
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-06. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
 | Android observation app | Implemented | Kotlin/Compose UI, session lifecycle, acquisition sources, Room persistence, export | Universal sensor/radio availability |
 | Raw GNSS capture | Implemented, device-dependent | Android measurement/status/navigation callbacks and clock context | Complete navigation decoding or independent PVT |
+| GNSS callback delivery | Instrumented, loss observed | Per-stream attempted/accepted/rejected counters and archive conservation checks | Lossless callback acquisition; one measured session rejected 30.62% before Room |
+| GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
 | SPP/WLS | Implemented, isolated numerical core | Four-state single-epoch WLS from supplied ranges and satellite ECEF; QR/SVD checks; synthetic tests | Live GNSS position, DOP/covariance, integrity or ground-truth accuracy |
 | Fusion | Implemented diagnostics | Time-based associations, source freshness, robust MAD deviation candidates | ESKF, factor graph, shared physical state or causal fault diagnosis |
@@ -36,9 +38,11 @@
 3. Qualify USB OTG end-to-end on each target phone/board combination.
 4. The ESP32 host protocol test passes in CMake Debug (MSVC, 8 test groups); if Release-mode testing is required, fix the assert/NDEBUG interaction with the warnings-as-errors policy and verify both configurations.
 5. Complete neural dataset licensing/provenance, label quality, grouped splits, calibration, OOD and cross-device evaluation before model distribution or deployment.
-6. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
+6. Investigate upstream GNSS callback/channel backpressure; the measured 30.62% rejection rate occurs before Room and is not repaired by export.
+7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
+8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
 
-See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md) and [Build and validation](BUILD_AND_VALIDATION.md).
+See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 
 ## USB attach and automatic launch boundary
 

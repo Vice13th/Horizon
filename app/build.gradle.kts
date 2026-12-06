@@ -15,8 +15,8 @@ android {
         applicationId = "horizon.observatory.v2"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0-alpha.1"
+        versionCode = 3
+        versionName = "2.0.0-alpha.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         javaCompileOptions {

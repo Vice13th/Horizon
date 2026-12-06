@@ -212,4 +212,65 @@ class GnssCorrelationEngineTest {
         assertTrue("export correlation input must be released after parsing", rows.isEmpty())
     }
 
+    @Test
+    fun frequencyPenaltyRanksBeforeTimeDistanceAndEqualRanksKeepFirstStatus() {
+        val rows = listOf(
+            row(1, "GNSS_STATUS", 900_000_000L, """{"satellites":[{"constellationType":1,"svid":18,"carrierFrequencyHz":1575420000,"elevationDegrees":11.0}]}"""),
+            row(2, "GNSS_STATUS", 1_100_000_000L, """{"satellites":[{"constellationType":1,"svid":18,"carrierFrequencyHz":1575420000,"elevationDegrees":22.0}]}"""),
+            row(3, "GNSS_RAW_MEASUREMENT", 1_000_000_000L, """{"constellationType":1,"svid":18,"carrierFrequencyHz":1575420000}""")
+        )
+        val tie = GnssCorrelationEngine().buildSnapshot(rows)
+        assertEquals(1L, tie.satelliteEvidence.single().statusSequenceNumber)
+        assertEquals(11.0, tie.satelliteEvidence.single().elevationDegrees!!, 0.001)
+
+        val frequencyRanked = GnssCorrelationEngine().buildSnapshot(
+            listOf(
+                row(1, "GNSS_STATUS", 1_000_000_000L, """{"satellites":[{"constellationType":1,"svid":18,"carrierFrequencyHz":1200000000,"elevationDegrees":10.0}]}"""),
+                row(2, "GNSS_STATUS", 1_100_000_000L, """{"satellites":[{"constellationType":1,"svid":18,"carrierFrequencyHz":1575420000,"elevationDegrees":20.0}]}"""),
+                row(3, "GNSS_RAW_MEASUREMENT", 1_000_000_000L, """{"constellationType":1,"svid":18,"carrierFrequencyHz":1575420000}""")
+            )
+        )
+        assertEquals(2L, frequencyRanked.satelliteEvidence.single().statusSequenceNumber)
+    }
+
+    @Test
+    fun navigationDuplicateSequenceKeepsFirstInputRowAfterTimeFiltering() {
+        val rows = listOf(
+            row(1, "GNSS_STATUS", 1_000_000_000L, """{"satellites":[{"constellationType":1,"svid":18}]}"""),
+            row(2, "GNSS_RAW_MEASUREMENT", 1_000_000_000L, """{"constellationType":1,"svid":18}"""),
+            row(3, "GNSS_NAVIGATION_MESSAGE", 1_200_000_000L, """{"svid":18,"messageId":1}"""),
+            row(3, "GNSS_NAVIGATION_MESSAGE", 1_100_000_000L, """{"svid":18,"messageId":2}""")
+        )
+        val satellite = GnssCorrelationEngine().buildSnapshot(rows).satelliteEvidence.single()
+        assertEquals(1, satellite.navigationMessageCount)
+        assertEquals(1_200_000_000L, satellite.lastNavigationMessageMonotonicTimestampNs)
+    }
+
+    @Test
+    fun latestEvidenceKeepsFirstInputWhenTimestampAndSequenceTie() {
+        val rows = listOf(
+            row(7, "GNSS_RAW_MEASUREMENT", 2_000_000_000L, """{"constellationType":1,"svid":18,"cn0DbHz":11.0}"""),
+            row(7, "GNSS_RAW_MEASUREMENT", 2_000_000_000L, """{"constellationType":1,"svid":18,"cn0DbHz":22.0}""")
+        )
+        val snapshot = GnssCorrelationEngine().buildSnapshot(rows)
+        assertEquals(2, snapshot.satelliteEvidence.size)
+        assertEquals(11.0, snapshot.latestSatelliteEvidence.single().cn0DbHz!!, 0.001)
+    }
+
+    @Test
+    fun statusWindowIncludesExactBoundaryAndNullRawTimestampDoesNotMatch() {
+        val rows = listOf(
+            row(1, "GNSS_STATUS", 1_000_000_000L, """{"satellites":[{"constellationType":1,"svid":18}]}"""),
+            row(2, "GNSS_RAW_MEASUREMENT", 3_000_000_000L, """{"constellationType":1,"svid":18}"""),
+            row(3, "GNSS_RAW_MEASUREMENT", 0L, """{"constellationType":1,"svid":18}""").copy(monotonicTimestampNs = null)
+        )
+        val snapshot = GnssCorrelationEngine().buildSnapshot(rows)
+        assertTrue(snapshot.satelliteEvidence.any {
+            it.rawSequenceNumber == 2L && it.match == SatelliteEvidenceMatch.STATUS_AND_RAW_MATCH
+        })
+        assertTrue(snapshot.satelliteEvidence.any {
+            it.rawSequenceNumber == 3L && it.match == SatelliteEvidenceMatch.RAW_ONLY
+        })
+    }
+
 }

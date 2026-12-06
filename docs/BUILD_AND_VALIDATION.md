@@ -18,13 +18,13 @@ Dependency resolution may require network access. The current wrapper uses Gradl
 Windows PowerShell:
 
 ~~~powershell
-.\gradlew.bat :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel --console=plain
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel --console=plain
 ~~~
 
 Linux/macOS:
 
 ~~~shell
-./gradlew :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel --console=plain
+./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel --console=plain
 ~~~
 
 The `:propagation-contract:test` task currently has no test sources (`NO-SOURCE`); do not count it as a passing test suite.
@@ -42,7 +42,7 @@ Expected output:
 Package identity:
 - debug: `horizon.observatory.v2.debug`;
 - release application ID: `horizon.observatory.v2`;
-- version: `2.0.0-alpha.1` (versionCode 2).
+- version: `2.0.0-alpha.2` (versionCode 3).
 
 A debug-signed APK is for development/testing, not a production release.
 
@@ -69,9 +69,7 @@ The quality script checks tracked Markdown links and selected repository convent
 
 ## 6. Recorded source-snapshot evidence
 
-The following evidence was collected on the Hive Windows workstation against source commit `0672a07aec6096766ca9cdfebd27485de6a20fcc` on 2026-12-06. Raw logs are stored outside the repository at:
-
-`D:\Horizon2-Stability-Lab\07-logs\source-sync-20261206\`
+The following evidence was collected on the Hive Windows workstation against source commit `0672a07aec6096766ca9cdfebd27485de6a20fcc` on 2026-12-06. Raw logs are retained on the authorized validation workstation outside the public repository; no private workstation artifacts are committed.
 
 | Check | Result | Interpretation |
 |---|---|---|
@@ -91,7 +89,30 @@ Documentation refresh validation: 39 Markdown files, 104 relative links checked,
 
 A single combined forced Gradle run of all four test tasks completed successfully. The forced Gradle rerun completed in 3m 04s with 82 tasks executed. JUnit XML totals are 751 tests, zero failures, zero errors and three skipped tests: app 719, OrbitCore bridge 13, Neural Lab parser/UI 15, and Neural Lab contracts 4.
 
-## 7. What these checks do not prove
+## 7. Horizon Observatory 2.0.0-alpha.2 — fresh public-source verification (2026-12-06)
+
+The public candidate was validated from `feature/horizon-observatory-source-2026-12-05` after integrating the TSK-039 export source paths and incrementing the Android app version to versionCode 3 / `2.0.0-alpha.2`.
+
+| Check | Result | Interpretation |
+|---|---|---|
+| App JVM unit tests | 724 tests, 0 failures, 0 errors, 3 skipped; 107 JUnit XML suites | Includes the updated install-identity fitness test for versionCode 3 / alpha.2 |
+| OrbitCore bridge tests | 13 tests, 0 failures/errors/skips; 2 suites | Bridge regression gate |
+| Neural Lab module tests | 15 tests, 0 failures/errors/skips; 1 suite | Parser/UI module gate |
+| Neural Lab contracts tests | 4 tests, 0 failures/errors/skips; 1 suite | Contract gate |
+| Combined test gate | 756 tests, 0 failures, 0 errors, 3 skipped; 111 suites | `BUILD SUCCESSFUL`, 3m 38s, 82 tasks executed |
+| Propagation-contract task | `NO-SOURCE` | Not counted as a passing suite |
+| Debug APK assembly | `BUILD SUCCESSFUL`; 12,271,362 bytes | Debug-only artifact; not production-signed |
+| APK manifest identity | `horizon.observatory.v2.debug`, versionCode 3, versionName `2.0.0-alpha.2` | Verified from the built APK with Android APK Analyzer |
+| APK SHA-256 | `BEA9C479EA572B217377D1B10E17E09CB3BADDFEC1764015D3529858069B7F70` | Identifies this local debug artifact; no APK is committed |
+| Android lint | 57 findings: 53 warnings, 4 hints, 0 errors; 10 findings in changed export files | Includes one cursor-close false positive on a `.use`-scoped cursor, a storage-availability advisory and SQLite KTX-style suggestions; no lint errors |
+| Repository quality | PASS; 476 tracked files, 40 active Markdown files, 0 failures/warnings | Fresh post-staging scan includes the new export document |
+| `git diff --cached --check` | Exit 0 | No staged whitespace errors; Git emitted only LF→CRLF working-copy notices |
+
+The fresh test run emitted the existing Gradle 8.11.1 deprecation warning (Kotlin Gradle Plugin 2.5.0 will require at least 8.14.4) and an Android SDK XML v4 compatibility warning. Both were non-fatal. The build/lint gate completed successfully in 3m 15s (169 actionable tasks, 21 executed and 148 up-to-date).
+
+The export's Android-device archive-parity evidence is separate from this public candidate's JVM/build gate and is detailed in [Bounded export pipeline](EXPORT_PIPELINE.md). No connected Android instrumentation test, release build or production signing was performed.
+
+## 8. What these checks do not prove
 
 - no physical phone-to-ESP32 OTG acceptance;
 - no proof that a particular firmware image is flashed or running on a board;

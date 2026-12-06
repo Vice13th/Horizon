@@ -1,5 +1,7 @@
 # Horizon Observatory 2
 
+**Current source version:** `2.0.0-alpha.2` (versionCode `3`; development alpha, not a production release).
+
 Horizon Observatory 2 is an Android-based GNSS, sensor and orbital-observation workbench. It collects time-stamped observations, preserves their provenance, computes bounded diagnostics, displays observed and predicted sky state, and can communicate with an optional ESP32 coprocessor over USB serial.
 
 This repository contains the Android application and Kotlin libraries, the OrbitCore SGP4/SDP4 propagation backend, experimental GNSS numerical components, the Neural Lab CSV intake feature, ESP32/Uno firmware sources, tests and engineering documentation.
@@ -10,6 +12,7 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 
 - **Observe:** collect Android GNSS measurements, GNSS status/navigation messages, location fixes, supported sensors and cellular observations. Wi-Fi and BLE scan sources exist, but are not automatically started by ordinary GNSS collection.
 - **Preserve:** attach event timestamps, sequence information, evidence/provenance metadata and source identity; persist sessions and observations through Room.
+- **Export:** create integrity-checked session archives using 256-row keyset reads, a private per-export SQLite correlation spool and streaming JSON/CSV writers; archive fidelity is verified against persisted Room evidence, not assumed callback completeness.
 - **Analyze:** summarize C/N0, AGC, cellular RSRP, sensor magnitude, GNSS-domain relationships, event timing, freshness, sequence gaps and GPS L1 C/A pseudorange derivation outcomes.
 - **Predict:** ingest orbit catalog records on explicit request, propagate supported orbital elements through SGP4/SDP4, and transform satellite state to observer-relative azimuth/elevation/range.
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
@@ -27,6 +30,8 @@ flowchart TD
     APP --> USB[USB Host / CP210x serial]
     ACQ --> STORE
     STORE --> ANALYSIS
+    STORE --> EXPORT[Bounded session export]
+    EXPORT --> ARCHIVE[Verified ZIP / SQLite / JSON / CSV]
     ANALYSIS --> VIEWS[Diagnostics and reports]
     ORBIT --> VIEWS
     USB <--> ESP[ESP32 coprocessor]
@@ -68,7 +73,7 @@ Separate private research explored feature-reconstruction and candidate GNSS mod
 | `neural-lab-contracts/` | Immutable import summary and constellation contracts |
 | `firmware/esp32-horizon-coprocessor/` | ESP32 UART coprocessor and COBS/CRC16 protocol |
 | `firmware/HorizonUnoBridge/` | Separate Arduino Uno bridge target |
-| `docs/` | Architecture, computation, Neural Lab, build and validation documentation |
+| `docs/` | Architecture, computation, GNSS export evidence, Neural Lab, build and validation documentation |
 
 ## Build and test
 
@@ -77,14 +82,14 @@ Requirements: JDK 17, Android SDK platform/build tools 36, and the checked-in Gr
 **Windows PowerShell**
 
 ~~~powershell
-.\gradlew.bat :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel
 .\gradlew.bat :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel
 ~~~
 
 **Linux/macOS**
 
 ~~~shell
-./gradlew :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel
+./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel
 ./gradlew :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel
 ~~~
 
@@ -100,7 +105,7 @@ The app uses namespace `horizon.observatory`, release application ID `horizon.ob
 
 ## Documentation
 
-Start at the [documentation index](docs/README.md). Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
+Start at the [documentation index](docs/README.md). The [bounded export pipeline](docs/EXPORT_PIPELINE.md) records its architecture, parity evidence, target-device measurements and acquisition-loss caveats. Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
 
 ## License
 
@@ -111,6 +116,7 @@ The root project is MIT-licensed. See [LICENSE](LICENSE) and retain third-party 
 The [documentation index](docs/README.md) links the full engineering set:
 - [Module/API reference](docs/API_REFERENCE.md)
 - [Data contracts, schemas, timestamps and units](docs/DATA_CONTRACTS.md)
+- [Bounded export pipeline and GNSS data-completeness evidence](docs/EXPORT_PIPELINE.md)
 - [State machines and USB protocol](docs/STATE_MACHINES.md)
 - [Neural/GNSS research register](docs/research/NEURAL_GNSS_RESEARCH_REGISTER.md)
 - [Developer guide](docs/DEVELOPER_GUIDE.md)

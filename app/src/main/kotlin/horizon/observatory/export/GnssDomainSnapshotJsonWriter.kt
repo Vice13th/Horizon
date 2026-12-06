@@ -20,6 +20,200 @@ import java.io.File
  * emits one JSON element at a time.
  */
 internal object GnssDomainSnapshotJsonWriter {
+    suspend fun write(file: File, spool: GnssCorrelationSpool) {
+        val summary = spool.summary()
+        file.bufferedWriter().use { writer ->
+            writer.append("{\n")
+            appendField(writer, "sampleCount", summary.sampleCount, true)
+            appendField(writer, "averageCn0DbHz", summary.averageCn0DbHz, true)
+            appendField(writer, "minCn0DbHz", summary.minCn0DbHz, true)
+            appendField(writer, "maxCn0DbHz", summary.maxCn0DbHz, true)
+            appendField(writer, "averageElevationDegrees", summary.averageElevationDegrees, true)
+            appendField(writer, "minElevationDegrees", summary.minElevationDegrees, true)
+            appendField(writer, "maxElevationDegrees", summary.maxElevationDegrees, true)
+            appendField(writer, "averageAgcDb", summary.averageAgcDb, true)
+            appendField(writer, "minAgcDb", summary.minAgcDb, true)
+            appendField(writer, "maxAgcDb", summary.maxAgcDb, true)
+            appendFrequencyArray(writer, "distinctFrequenciesHz", spool, true)
+            appendField(writer, "navigationMessageCount", summary.navigationMessageCount, true)
+            appendField(writer, "correlatedMeasurementCount", summary.correlatedMeasurementCount, true)
+            appendField(writer, "statusOnlySatelliteCount", summary.statusOnlySatelliteCount, true)
+            appendField(writer, "rawOnlySatelliteCount", summary.rawOnlySatelliteCount, true)
+            appendEvidenceArray(writer, "satelliteEvidence", spool, false, true)
+            appendEvidenceArray(writer, "latestSatelliteEvidence", spool, true, true)
+            appendHistoryArray(writer, "historyPoints", spool, true)
+            appendSummaryArray(writer, "constellationSummaries", spool, true)
+            appendAntennaArray(writer, "antennaEvidence", spool, true)
+            appendField(writer, "provenance", "DERIVED_FROM_PERSISTED_GNSS_OBSERVATIONS", false)
+            writer.append("}\n")
+        }
+    }
+
+    suspend fun writeAntennaEvidence(file: File, spool: GnssCorrelationSpool): Int {
+        var count = 0
+        file.bufferedWriter().use { writer ->
+            writer.append("[\n")
+            var key: OrdinalPageKey? = null
+            var first = true
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val page = spool.antennaPage(key)
+                if (page.rows.isEmpty()) break
+                page.rows.forEach { item ->
+                    if (!first) writer.append(',')
+                    writer.append("    ").append(item.toSnapshotJson().toString()).append('\n')
+                    first = false
+                    count += 1
+                }
+                key = page.next
+            }
+            writer.append("]\n")
+        }
+        return count
+    }
+
+    private suspend fun appendFrequencyArray(
+        writer: BufferedWriter,
+        name: String,
+        spool: GnssCorrelationSpool,
+        commaAfter: Boolean
+    ) {
+        writer.append("  ").append(JSONObject.quote(name)).append(": [\n")
+        var key: FrequencyPageKey? = null
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = spool.frequencyPage(key)
+            if (page.rows.isEmpty()) break
+            page.rows.forEach { value ->
+                if (!first) writer.append(',')
+                writer.append("    ").append(encodeJsonScalar(value)).append('\n')
+                first = false
+            }
+            key = page.next
+        }
+        writer.append("  ]")
+        if (commaAfter) writer.append(',')
+        writer.append('\n')
+    }
+
+    private suspend fun appendEvidenceArray(
+        writer: BufferedWriter,
+        name: String,
+        spool: GnssCorrelationSpool,
+        latest: Boolean,
+        commaAfter: Boolean
+    ) {
+        writer.append("  ").append(JSONObject.quote(name)).append(": [\n")
+        var evidenceKey: EvidencePageKey? = null
+        var latestKey: KeyPageKey? = null
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val rows = if (latest) spool.latestEvidencePage(latestKey).also { latestKey = it.next }.rows
+                else spool.evidencePage(evidenceKey).also { evidenceKey = it.next }.rows
+            if (rows.isEmpty()) break
+            rows.forEach { item ->
+                if (!first) writer.append(',')
+                writer.append("    ").append(item.toSnapshotJson().toString()).append('\n')
+                first = false
+            }
+        }
+        writer.append("  ]")
+        if (commaAfter) writer.append(',')
+        writer.append('\n')
+    }
+
+    private suspend fun appendHistoryArray(
+        writer: BufferedWriter,
+        name: String,
+        spool: GnssCorrelationSpool,
+        commaAfter: Boolean
+    ) {
+        writer.append("  ").append(JSONObject.quote(name)).append(": [\n")
+        var key: EvidencePageKey? = null
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = spool.evidencePage(key)
+            if (page.rows.isEmpty()) break
+            page.rows.forEach { item ->
+                val history = SatelliteHistoryPoint(
+                    sequenceNumber = item.rawSequenceNumber ?: item.statusSequenceNumber,
+                    constellationType = item.constellationType,
+                    svid = item.svid,
+                    carrierFrequencyHz = item.carrierFrequencyHz,
+                    cn0DbHz = item.cn0DbHz,
+                    basebandCn0DbHz = item.basebandCn0DbHz,
+                    elevationDegrees = item.elevationDegrees,
+                    azimuthDegrees = item.azimuthDegrees,
+                    usedInFix = item.usedInFix,
+                    agcDb = item.automaticGainControlLevelDb,
+                    navigationMessageCount = item.navigationMessageCount,
+                    match = item.match,
+                    monotonicTimestampNs = item.observationMonotonicTimestampNs ?: item.statusMonotonicTimestampNs
+                )
+                if (!first) writer.append(',')
+                writer.append("    ").append(history.toSnapshotJson().toString()).append('\n')
+                first = false
+            }
+            key = page.next
+        }
+        writer.append("  ]")
+        if (commaAfter) writer.append(',')
+        writer.append('\n')
+    }
+
+    private suspend fun appendSummaryArray(
+        writer: BufferedWriter,
+        name: String,
+        spool: GnssCorrelationSpool,
+        commaAfter: Boolean
+    ) {
+        writer.append("  ").append(JSONObject.quote(name)).append(": [\n")
+        var key: Int? = null
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = spool.summaryPage(key)
+            if (page.rows.isEmpty()) break
+            page.rows.forEach { item ->
+                if (!first) writer.append(',')
+                writer.append("    ").append(item.toSnapshotJson().toString()).append('\n')
+                first = false
+            }
+            key = page.next
+        }
+        writer.append("  ]")
+        if (commaAfter) writer.append(',')
+        writer.append('\n')
+    }
+
+    private suspend fun appendAntennaArray(
+        writer: BufferedWriter,
+        name: String,
+        spool: GnssCorrelationSpool,
+        commaAfter: Boolean
+    ) {
+        writer.append("  ").append(JSONObject.quote(name)).append(": [\n")
+        var key: OrdinalPageKey? = null
+        var first = true
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = spool.antennaPage(key)
+            if (page.rows.isEmpty()) break
+            page.rows.forEach { item ->
+                if (!first) writer.append(',')
+                writer.append("    ").append(item.toSnapshotJson().toString()).append('\n')
+                first = false
+            }
+            key = page.next
+        }
+        writer.append("  ]")
+        if (commaAfter) writer.append(',')
+        writer.append('\n')
+    }
+
     suspend fun write(file: File, snapshot: GnssDomainSnapshot) {
         val stats = snapshot.signalStatistics
         file.bufferedWriter().use { writer ->

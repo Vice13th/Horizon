@@ -19,8 +19,8 @@ import kotlin.math.round
  * evidence series. Raw observations remain untouched; every SatelliteEvidence item is derived.
  */
 class GnssCorrelationEngine(
-    private val statusMatchWindowNs: Long = 2_000_000_000L,
-    private val navigationMatchWindowNs: Long = 5_000_000_000L
+    internal val statusMatchWindowNs: Long = 2_000_000_000L,
+    internal val navigationMatchWindowNs: Long = 5_000_000_000L
 ) {
     fun buildSnapshot(observations: List<ObservationEntity>): GnssDomainSnapshot =
         buildSnapshotParsed(parseObservations(observations))
@@ -305,7 +305,7 @@ class GnssCorrelationEngine(
     private fun latestStatus(rows: List<StatusRecord>): Map<BaseKey, StatusRecord> =
         rows.sortedBy { it.sequenceNumber }.associateBy { BaseKey(it.constellationType, it.svid) }
 
-    private fun parseStatus(row: ObservationEntity): List<StatusRecord>? {
+    internal fun parseStatus(row: ObservationEntity): List<StatusRecord>? {
         return runCatching {
             val root = JSONObject(row.rawPayloadJson)
             val array = root.optJSONArray("satellites") ?: return@runCatching null
@@ -332,7 +332,7 @@ class GnssCorrelationEngine(
         }.getOrNull()
     }
 
-    private fun parseRaw(row: ObservationEntity): RawRecord? = runCatching {
+    internal fun parseRaw(row: ObservationEntity): RawRecord? = runCatching {
         val root = JSONObject(row.rawPayloadJson)
         RawRecord(
             sequenceNumber = row.sequenceNumber,
@@ -350,7 +350,7 @@ class GnssCorrelationEngine(
         )
     }.getOrNull()
 
-    private fun parseNav(row: ObservationEntity): NavRecord? = runCatching {
+    internal fun parseNav(row: ObservationEntity): NavRecord? = runCatching {
         val root = JSONObject(row.rawPayloadJson)
         NavRecord(
             sequenceNumber = row.sequenceNumber,
@@ -359,7 +359,7 @@ class GnssCorrelationEngine(
         )
     }.getOrNull()
 
-    private fun parseAntenna(row: ObservationEntity): GnssAntennaEvidence = runCatching {
+    internal fun parseAntenna(row: ObservationEntity): GnssAntennaEvidence = runCatching {
         val root = JSONObject(row.rawPayloadJson)
         GnssAntennaEvidence(
             carrierFrequencyMHz = root.doubleOrNull("carrierFrequencyMHz"),
@@ -374,7 +374,7 @@ class GnssCorrelationEngine(
     }
 
     private data class BaseKey(val constellationType: Int, val svid: Int)
-    private data class StatusRecord(
+    internal data class StatusRecord(
         val sequenceNumber: Long,
         val constellationType: Int,
         val svid: Int,
@@ -386,7 +386,7 @@ class GnssCorrelationEngine(
         val usedInFix: Boolean,
         val monotonicTimestampNs: Long?
     )
-    private data class RawRecord(
+    internal data class RawRecord(
         val sequenceNumber: Long,
         val constellationType: Int,
         val svid: Int,
@@ -400,7 +400,7 @@ class GnssCorrelationEngine(
         val agcDb: Double?,
         val monotonicTimestampNs: Long?
     )
-    private data class NavRecord(
+    internal data class NavRecord(
         val sequenceNumber: Long,
         val svid: Int,
         val monotonicTimestampNs: Long?

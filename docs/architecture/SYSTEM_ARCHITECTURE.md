@@ -1,6 +1,6 @@
 # Horizon Observatory 2 — system architecture
 
-**Source baseline:** public source snapshot `0672a07aec6096766ca9cdfebd27485de6a20fcc`
+**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-06)
 **Scope:** describes the source tree and runtime paths in this repository. It is not a hardware acceptance or scientific qualification certificate.
 
 ## 1. System responsibilities
@@ -35,6 +35,8 @@ flowchart TB
     Q --> DB
     BUS --> FUSION
     DB --> ANALYSIS
+    DB --> EXPORT[Bounded session export]
+    EXPORT --> ARCHIVE[Verified session archive]
     DB --> FUSION
     ORBIT --> UI
     ANALYSIS --> UI
@@ -80,7 +82,13 @@ Room stores sessions, observations and orbit catalog data. The database schema i
 
 `FusionAnalysisEngine` performs bounded event-time association, source freshness and robust statistical screening. Its implementation explicitly does not claim a common physical state. It is not an ESKF or factor-graph estimator.
 
-## 4. Orbital prediction subsystem
+## 4. Session export and data integrity
+
+`ExportEngine` reads only completed/crash-closed persisted sessions. It pages Room observations by sequence, builds an incremental integrity audit, and routes GNSS correlation inputs through a private per-export SQLite spool on a single-thread dispatcher. The spool uses indexed status/raw/navigation/evidence tables and 256-row keyset reads; the JSON/CSV writers consume pages instead of requiring a session-sized `GnssDomainSnapshot`.
+
+The archive is staged, read back from disk, checked for expected members and SHA-256 consistency, and validated for observation counts and exported SQLite integrity before publication. The source Room database remains read-only. This is a storage/export guarantee for persisted rows, not a guarantee of lossless Android callback acquisition. The separate GNSS delivery diagnostics must be inspected for upstream rejection counts. See [Bounded export pipeline](../EXPORT_PIPELINE.md).
+
+## 5. Orbital prediction subsystem
 
 The orbit path is distinct from live GNSS acquisition:
 
@@ -93,7 +101,7 @@ The orbit path is distinct from live GNSS acquisition:
 
 Orbit catalog fetch is not an automatic telemetry upload. Predicted state is labeled as derived/predicted and must remain separate from observed GNSS evidence.
 
-## 5. GNSS processing boundaries
+## 6. GNSS processing boundaries
 
 The current app has a staged but incomplete positioning path:
 
@@ -105,7 +113,7 @@ The current app has a staged but incomplete positioning path:
 
 The final solver is not called by the raw-observation adapter or session analysis engine. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot.
 
-## 6. Neural Lab boundary
+## 7. Neural Lab boundary
 
 The public `:neural-lab` module contains a bounded streaming parser for user-selected GNSSLogger Raw CSV and a Compose summary panel. It reports row counts, constellation/SVID counts, C/N0 summary and a bounded sample of parse issues. It does not retain the selected source URI or raw rows.
 
@@ -113,7 +121,7 @@ The `:neural-lab-contracts` module defines the parser's immutable result types a
 
 A separate `GnssMlPolicy` seam exists under `app/analysis/ml`. It validates model/feature hashes, input shape, missing masks, finite outputs, uncertainty and confidence guardrails. It defaults to OFF; SHADOW cannot change the legacy value. No model backend, model asset or runtime call site is wired in this public source. See [Neural Lab and ML status](../neural-lab/README.md).
 
-## 7. ESP32 USB serial boundary
+## 8. ESP32 USB serial boundary
 
 The Android app uses USB Host APIs and the CP210x USB-UART driver boundary. The serial driver transports bytes; the Horizon protocol codec validates frames and message semantics.
 
@@ -126,7 +134,7 @@ The ESP32 firmware:
 
 SoftAP is disabled unless a local untracked `secrets.h` provides a valid password. The source does not contain production credentials. End-to-end phone/board OTG operation requires separate physical acceptance.
 
-## 8. Threading, lifecycle and resource limits
+## 9. Threading, lifecycle and resource limits
 
 - Android callbacks should be normalized and moved into bounded asynchronous/persistence paths.
 - Long-running acquisition is managed through the service lifecycle and explicit user/session state.
@@ -135,7 +143,7 @@ SoftAP is disabled unless a local untracked `secrets.h` provides a valid passwor
 - Fusion association output is capped; omitted pairs are reported rather than materialized without bound.
 - Orbit fetch/ingestion is explicit rather than an implicit startup network operation.
 
-## 9. Security and evidence boundaries
+## 10. Security and evidence boundaries
 
 - Never commit `secrets.h`, API credentials, private GNSS data, model checkpoints, local device identifiers or full flash dumps.
 - App diagnostic redaction does not sanitize independent backups, exports or binary artifacts.

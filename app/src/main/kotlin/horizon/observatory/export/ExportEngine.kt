@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import android.util.JsonReader
+import android.util.JsonToken
 import horizon.observatory.domain.model.IncrementalIntegrityAudit
 import horizon.observatory.domain.model.RawObservationView
 import horizon.observatory.analysis.gnss.GnssCorrelationEngine
@@ -12,10 +14,13 @@ import horizon.observatory.storage.entity.ObservationEntity
 import horizon.observatory.storage.entity.SessionEntity
 import horizon.observatory.storage.repository.SessionRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.json.JSONObject
 import java.io.BufferedWriter
 import java.io.File
@@ -26,12 +31,19 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Exports the real persisted session without synthesizing observations.
  * The archive contains measurements, the session event/error log, capability/permission
  * snapshots, integrity evidence, and a self-verification receipt.
  */
+internal object GnssExportSafetyPolicy {
+    const val MAX_SATELLITES_PER_STATUS_ROW = 2_000
+
+    fun isStatusRowAllowed(count: Int): Boolean = count in 0..MAX_SATELLITES_PER_STATUS_ROW
+}
+
 class ExportEngine(
     private val context: Context,
     private val repository: SessionRepository
@@ -41,246 +53,395 @@ class ExportEngine(
         data class Failed(val stage: String, val reason: String) : ExportResult()
     }
 
+    private data class CollectedExport(
+        val roomCount: Int,
+        val systemEventCount: Int,
+        val errorEventCount: Int,
+        val gnssCorrelationSourceRows: Int,
+        val gnssPayloadChars: Long,
+        val audit: horizon.observatory.domain.model.IntegrityAuditResult,
+        val gnssSummary: GnssSpoolSummary
+    )
+
+    private data class ObservationArtifacts(
+        val jsonFile: File,
+        val csvFile: File,
+        val eventsJsonFile: File,
+        val eventsCsvFile: File,
+        val sessionLogFile: File,
+        val outputCount: Int,
+        val jsonCount: Int,
+        val outputEventCount: Int,
+        val eventJsonCount: Int
+    )
+
+    private data class GnssArtifacts(
+        val domainFile: File,
+        val satelliteEvidenceCsvFile: File,
+        val antennaEvidenceFile: File
+    )
+
+    private data class ExportArtifactBundle(
+        val filesWithoutChecksums: List<File>,
+        val expectedCount: Int,
+        val gnssSummary: GnssSpoolSummary
+    )
+
+    private class ExportStageFailure(val stage: String, message: String) : Exception(message)
+
     suspend fun exportSession(sessionId: String): ExportResult = withContext(Dispatchers.IO) {
         val session = repository.getSession(sessionId)
-            ?: return@withContext ExportResult.Failed("lookup", "No session found for id=$sessionId")
+            ?: return@withContext ExportResult.Failed("lookup", "No session found for id=" + sessionId)
         if (!SessionExportEligibilityPolicy.canExportArchive(session.lifecycleState)) {
             return@withContext ExportResult.Failed(
                 "eligibility",
-                "Only COMPLETED or CRASH_CLOSED sessions can be exported as immutable snapshots; state=${session.lifecycleState}."
+                "Only COMPLETED or CRASH_CLOSED sessions can be exported as immutable snapshots; state=" + session.lifecycleState + "."
             )
         }
 
         val safeSessionToken = safeFileToken(sessionId)
         val tempDir = File(context.cacheDir, "export_tmp_" + safeSessionToken + "_" + System.nanoTime())
-        var temporaryZip: File? = null
+        var spoolDispatcher: ExecutorCoroutineDispatcher? = null
+        var correlationSpool: GnssCorrelationSpool? = null
 
         try {
-            check(tempDir.mkdirs()) { "Unable to create export temp directory: $tempDir" }
-            val roomCount = repository.countObservations(sessionId)
-            val auditBuilder = IncrementalIntegrityAudit()
-            val gnssObservations = ArrayList<ObservationEntity>()
-            var preflightCount = 0
-            var systemEventCount = 0
-            var errorEventCount = 0
-            var gnssPayloadChars = 0L
-            var gnssStatusSatelliteCount = 0
-            var afterSequence = Long.MIN_VALUE
+            check(tempDir.mkdirs()) { "Unable to create export temp directory: " + tempDir }
+            val spoolExecutor = Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "horizon-gnss-spool")
+            }
+            val dispatcher = spoolExecutor.asCoroutineDispatcher()
+            spoolDispatcher = dispatcher
+            Log.i(TAG, "GNSS spool freeDiskBytes=" + tempDir.usableSpace + " pageSize=256")
+            val correlationEngine = GnssCorrelationEngine()
+            val activeSpool = withContext(dispatcher) {
+                GnssCorrelationSpool(File(tempDir, "gnss-correlation-spool.sqlite"), dispatcher)
+            }
+            correlationSpool = activeSpool
 
-            // Pass 1: ordered keyset pages. Only scalar audit state and the bounded GNSS
-            // correlation subset are retained; the session-wide observation list is never built.
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val page = repository.getObservationPage(sessionId, afterSequence, PAGE_SIZE)
-                if (page.isEmpty()) break
-                for (row in page) {
-                    preflightCount += 1
-                    auditBuilder.append(
-                        RawObservationView(
-                            sequenceNumber = row.sequenceNumber,
-                            sourceMonotonicTimestampNs = row.monotonicTimestampNs,
-                            ingestionMonotonicTimestampNs = row.ingestionMonotonicTimestampNs,
-                            provider = row.provider
-                        )
-                    )
-                    when (row.type) {
-                        "SYSTEM_EVENT" -> systemEventCount += 1
-                        "ERROR_EVENT" -> errorEventCount += 1
+            val collected = collectAndCorrelate(sessionId, activeSpool, correlationEngine)
+            val artifacts = writePrimaryArtifacts(session, sessionId, collected, activeSpool, tempDir)
+            buildAndPublishArchive(sessionId, safeSessionToken, artifacts, tempDir)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: ExportStageFailure) {
+            ExportResult.Failed(failure.stage, failure.message ?: failure.toString())
+        } catch (e: Exception) {
+            Log.e(TAG, "Export failed for session=" + sessionId, e)
+            ExportResult.Failed("exception", e.message ?: e.toString())
+        } finally {
+            try {
+                correlationSpool?.let { spool ->
+                    runCatching {
+                        withContext(NonCancellable) { spool.closeAndDelete() }
+                    }.onSuccess { deleted ->
+                        if (!deleted) Log.w(TAG, "Private GNSS spool file remained after close")
+                    }.onFailure {
+                        Log.w(TAG, "Unable to close/delete private GNSS spool", it)
                     }
+                }
+            } finally {
+                spoolDispatcher?.close()
+                tempDir.deleteRecursively()
+            }
+        }
+    }
 
-                    if (row.type in GNSS_CORRELATION_TYPES) {
-                        // Correlation reads rawPayloadJson only. Drop the duplicated normalized JSON
-                        // from this bounded working set to keep large-session export below the heap ceiling.
-                        gnssObservations += row.copy(normalizedPayloadJson = "{}")
-                        gnssPayloadChars += row.rawPayloadJson.length.toLong()
-                        if (gnssObservations.size > MAX_GNSS_CORRELATION_SOURCE_ROWS ||
-                            gnssPayloadChars > MAX_GNSS_CORRELATION_PAYLOAD_CHARS
-                        ) {
-                            return@withContext ExportResult.Failed(
+    private suspend fun collectAndCorrelate(
+        sessionId: String,
+        spool: GnssCorrelationSpool,
+        correlationEngine: GnssCorrelationEngine
+    ): CollectedExport {
+        val roomCount = repository.countObservations(sessionId)
+        val auditBuilder = IncrementalIntegrityAudit()
+        var gnssCorrelationSourceRows = 0
+        var preflightCount = 0
+        var systemEventCount = 0
+        var errorEventCount = 0
+        var gnssPayloadChars = 0L
+        var afterSequence = Long.MIN_VALUE
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = repository.getObservationPage(sessionId, afterSequence, PAGE_SIZE)
+            if (page.isEmpty()) break
+            for (row in page) {
+                preflightCount += 1
+                auditBuilder.append(
+                    RawObservationView(
+                        sequenceNumber = row.sequenceNumber,
+                        sourceMonotonicTimestampNs = row.monotonicTimestampNs,
+                        ingestionMonotonicTimestampNs = row.ingestionMonotonicTimestampNs,
+                        provider = row.provider
+                    )
+                )
+                when (row.type) {
+                    "SYSTEM_EVENT" -> systemEventCount += 1
+                    "ERROR_EVENT" -> errorEventCount += 1
+                }
+
+                if (row.type in GNSS_CORRELATION_TYPES) {
+                    gnssCorrelationSourceRows += 1
+                    gnssPayloadChars += row.rawPayloadJson.length.toLong()
+                    if (row.type == "GNSS_STATUS") {
+                        val satellites = runCatching {
+                            JSONObject(row.rawPayloadJson).optJSONArray("satellites")?.length() ?: 0
+                        }.getOrDefault(0)
+                        if (!GnssExportSafetyPolicy.isStatusRowAllowed(satellites)) {
+                            throw ExportStageFailure(
                                 "GNSS correlation safety limit",
-                                "Correlation input exceeded its explicit row/payload budget; no observations were truncated or exported."
+                                "GNSS status satellite-row budget exceeded; export aborted without altering source evidence."
                             )
                         }
-                        if (row.type == "GNSS_STATUS") {
-                            val satellites = runCatching {
-                                JSONObject(row.rawPayloadJson).optJSONArray("satellites")?.length() ?: 0
-                            }.getOrDefault(0)
-                            gnssStatusSatelliteCount += satellites
-                            if (satellites > MAX_SATELLITES_PER_STATUS_ROW ||
-                                gnssStatusSatelliteCount > MAX_GNSS_STATUS_SATELLITES
-                            ) {
-                                return@withContext ExportResult.Failed(
-                                    "GNSS correlation safety limit",
-                                    "GNSS status satellite-row budget exceeded; export aborted without altering source evidence."
-                                )
-                            }
-                        }
                     }
                 }
-                afterSequence = page.last().sequenceNumber
             }
+            spool.ingestPage(page, correlationEngine)
+            afterSequence = page.last().sequenceNumber
+        }
 
-            if (preflightCount != roomCount) {
-                return@withContext ExportResult.Failed(
-                    "pre-write verification",
-                    "Paged preflight count ($preflightCount) != Room COUNT(*) ($roomCount)"
-                )
-            }
-            val audit = auditBuilder.finish()
-
-            val manifest = DatasetManifest(
-                exportTimestampUtcMs = System.currentTimeMillis(),
-                schemaVersion = session.schemaVersion,
-                sessionId = sessionId,
-                deviceManufacturer = session.deviceManufacturer,
-                deviceModel = session.deviceModel,
-                totalObservations = roomCount,
-                totalSystemEvents = systemEventCount,
-                totalErrorEvents = errorEventCount,
-                startTimeUtcMs = session.startTimeMs,
-                endTimeUtcMs = session.endTimeMs,
-                capabilityReportJson = session.capabilityReportJson,
-                permissionStateJson = session.permissionStateJson,
-                sequenceMin = audit.firstSequence,
-                sequenceMax = audit.lastSequence,
-                integrityClean = audit.isClean,
-                sequenceContiguous = audit.sequenceContiguous,
-                ingestionTimestampsNonDecreasing = audit.ingestionTimestampsNonDecreasing,
-                ingestionTimestampedObservationCount = audit.ingestionTimestampedObservationCount,
-                sourceTimestampRegressions = audit.sourceTimestampRegressions,
-                sourceTimestampedObservationCount = audit.sourceTimestampedObservationCount,
-                gnssDeliveryDiagnosticsJson = runCatching {
-                    JSONObject(session.deviceMetadataJson).optJSONObject("gnssDeliveryDiagnostics")?.toString() ?: "{}"
-                }.getOrDefault("{}")
+        if (preflightCount != roomCount) {
+            throw ExportStageFailure(
+                "pre-write verification",
+                "Paged preflight count (" + preflightCount + ") != Room COUNT(*) (" + roomCount + ")"
             )
+        }
+        val audit = auditBuilder.finish()
+        val gnssSummary = spool.finish(correlationEngine)
+        Log.i(TAG, "GNSS spool finalized sourceRows=" + gnssCorrelationSourceRows +
+            " rawPayloadChars=" + gnssPayloadChars + " evidence=" + gnssSummary.satelliteEvidenceCount +
+            " latest=" + gnssSummary.latestSatelliteEvidenceCount)
+        return CollectedExport(
+            roomCount = roomCount,
+            systemEventCount = systemEventCount,
+            errorEventCount = errorEventCount,
+            gnssCorrelationSourceRows = gnssCorrelationSourceRows,
+            gnssPayloadChars = gnssPayloadChars,
+            audit = audit,
+            gnssSummary = gnssSummary
+        )
+    }
 
-            val manifestFile = File(tempDir, "dataset_manifest.json")
-            manifestFile.writeText(manifest.toJson().toString(2))
+    private suspend fun writeObservationArtifacts(
+        session: SessionEntity,
+        sessionId: String,
+        collected: CollectedExport,
+        tempDir: File
+    ): ObservationArtifacts {
+        val jsonFile = File(tempDir, "observations.json")
+        val csvFile = File(tempDir, "observations.csv")
+        val eventsJsonFile = File(tempDir, "session_events.json")
+        val eventsCsvFile = File(tempDir, "session_events.csv")
+        val sessionLogFile = File(tempDir, "session_log.txt")
+        var outputCount = 0
+        var outputEventCount = 0
+        var jsonCount = 0
+        var eventJsonCount = 0
 
-            val jsonFile = File(tempDir, "observations.json")
-            val csvFile = File(tempDir, "observations.csv")
-            val eventsJsonFile = File(tempDir, "session_events.json")
-            val eventsCsvFile = File(tempDir, "session_events.csv")
-            val sessionLogFile = File(tempDir, "session_log.txt")
-            var jsonCount = 0
-            var eventJsonCount = 0
-            var outputCount = 0
-            var outputEventCount = 0
-
-            // Pass 2: stream all primary exports from bounded keyset pages in sequence order.
-            val jsonArray = StreamingJsonArrayWriter.open(jsonFile)
-            val eventJsonArray = StreamingJsonArrayWriter.open(eventsJsonFile)
-            try {
-                jsonArray.use { json ->
-                    eventJsonArray.use { events ->
-                        csvFile.bufferedWriter().use { csvWriter ->
-                            eventsCsvFile.bufferedWriter().use { eventCsvWriter ->
-                                sessionLogFile.bufferedWriter().use { logWriter ->
-                                    csvWriter.appendLine(CSV_HEADER)
-                                    eventCsvWriter.appendLine(EVENT_CSV_HEADER)
-                                    writeSessionLogHeader(session, roomCount, audit, logWriter)
-                                    var outputAfterSequence = Long.MIN_VALUE
-                                    while (true) {
-                                        currentCoroutineContext().ensureActive()
-                                        val page = repository.getObservationPage(sessionId, outputAfterSequence, PAGE_SIZE)
-                                        if (page.isEmpty()) break
-                                        for (row in page) {
-                                            json.append(row.toJson())
-                                            csvWriter.appendLine(row.toCsvRow())
-                                            if (row.type == "SYSTEM_EVENT" || row.type == "ERROR_EVENT") {
-                                                events.append(row.toJson())
-                                                eventCsvWriter.appendLine(row.toEventCsvRow())
-                                                logWriter.appendLine("[seq=" + row.sequenceNumber + "] [" + row.timestampUtcMs + "] [" + row.type + "] [" + row.provider + "] " + row.rawPayloadJson)
-                                                outputEventCount += 1
-                                            }
-                                            outputCount += 1
+        val jsonArray = StreamingJsonArrayWriter.open(jsonFile)
+        val eventJsonArray = StreamingJsonArrayWriter.open(eventsJsonFile)
+        try {
+            jsonArray.use { json ->
+                eventJsonArray.use { events ->
+                    csvFile.bufferedWriter().use { csvWriter ->
+                        eventsCsvFile.bufferedWriter().use { eventCsvWriter ->
+                            sessionLogFile.bufferedWriter().use { logWriter ->
+                                csvWriter.appendLine(CSV_HEADER)
+                                eventCsvWriter.appendLine(EVENT_CSV_HEADER)
+                                writeSessionLogHeader(session, collected.roomCount, collected.audit, logWriter)
+                                var outputAfterSequence = Long.MIN_VALUE
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val page = repository.getObservationPage(sessionId, outputAfterSequence, PAGE_SIZE)
+                                    if (page.isEmpty()) break
+                                    for (row in page) {
+                                        json.append(row.toJson())
+                                        csvWriter.appendLine(row.toCsvRow())
+                                        if (row.type == "SYSTEM_EVENT" || row.type == "ERROR_EVENT") {
+                                            events.append(row.toJson())
+                                            eventCsvWriter.appendLine(row.toEventCsvRow())
+                                            logWriter.appendLine(
+                                                "[seq=" + row.sequenceNumber + "] [" + row.timestampUtcMs + "] [" +
+                                                    row.type + "] [" + row.provider + "] " + row.rawPayloadJson
+                                            )
+                                            outputEventCount += 1
                                         }
-                                        outputAfterSequence = page.last().sequenceNumber
+                                        outputCount += 1
                                     }
-                                    json.finish()
-                                    events.finish()
-                                    jsonCount = json.count
-                                    eventJsonCount = events.count
+                                    outputAfterSequence = page.last().sequenceNumber
                                 }
+                                json.finish()
+                                events.finish()
+                                jsonCount = json.count
+                                eventJsonCount = events.count
                             }
                         }
                     }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        }
 
-            if (outputCount != roomCount || jsonCount != roomCount ||
-                outputEventCount != systemEventCount + errorEventCount ||
-                eventJsonCount != outputEventCount
-            ) {
-                return@withContext ExportResult.Failed(
-                    "stream verification",
-                    "Pass count mismatch: room=$roomCount output=$outputCount json=$jsonCount events=$outputEventCount/$eventJsonCount"
-                )
-            }
+        return ObservationArtifacts(
+            jsonFile = jsonFile,
+            csvFile = csvFile,
+            eventsJsonFile = eventsJsonFile,
+            eventsCsvFile = eventsCsvFile,
+            sessionLogFile = sessionLogFile,
+            outputCount = outputCount,
+            jsonCount = jsonCount,
+            outputEventCount = outputEventCount,
+            eventJsonCount = eventJsonCount
+        )
+    }
 
-            val capabilityFile = File(tempDir, "capabilities.json")
-            capabilityFile.writeText(JSONObject(session.capabilityReportJson).toString(2))
+    private suspend fun writeGnssArtifacts(
+        spool: GnssCorrelationSpool,
+        summary: GnssSpoolSummary,
+        tempDir: File
+    ): GnssArtifacts {
+        val domainFile = File(tempDir, "gnss_domain_snapshot.json")
+        GnssDomainSnapshotJsonWriter.write(domainFile, spool)
 
-            val permissionsFile = File(tempDir, "permissions.json")
-            permissionsFile.writeText(JSONObject(session.permissionStateJson).toString(2))
-
-            val auditFile = File(tempDir, "integrity_audit.json")
-            auditFile.writeText(audit.toJson().toString(2))
-
-            val gnssDomain = GnssCorrelationEngine().buildSnapshotAndRelease(gnssObservations)
-            val gnssDomainFile = File(tempDir, "gnss_domain_snapshot.json")
-            GnssDomainSnapshotJsonWriter.write(gnssDomainFile, gnssDomain)
-
-            val satelliteEvidenceCsvFile = File(tempDir, "satellite_evidence.csv")
-            satelliteEvidenceCsvFile.bufferedWriter().use { writer ->
-                writer.appendLine(SATELLITE_CSV_HEADER)
-                gnssDomain.satelliteEvidence.forEach { s -> writer.appendLine(satelliteCsvRow(s)) }
-            }
-
-            val antennaEvidenceFile = File(tempDir, "gnss_antenna_evidence.json")
-            val antennaJsonCount = GnssDomainSnapshotJsonWriter.writeAntennaEvidence(antennaEvidenceFile, gnssDomain.antennaEvidence)
-            check(antennaJsonCount == gnssDomain.antennaEvidence.size) {
-                "Antenna evidence JSON count mismatch: expected=${gnssDomain.antennaEvidence.size} actual=$antennaJsonCount"
-            }
-
-            val sqliteFile = File(tempDir, "horizon_session.sqlite")
-            writeSessionSqlite(sqliteFile, session, sessionId, audit, roomCount)
-
-            val csvRowCount = csvFile.useLines { it.drop(1).count { row -> row.isNotBlank() } }
-            val sqliteCount = verifySqlite(sqliteFile, sessionId)
-            if (jsonCount != roomCount || csvRowCount != roomCount || sqliteCount != roomCount) {
-                return@withContext ExportResult.Failed(
-                    "post-write verification",
-                    "Count mismatch: room=$roomCount json=$jsonCount csv=$csvRowCount sqlite=$sqliteCount"
-                )
-            }
-
-            val exportsBase = context.getExternalFilesDir(null) ?: context.filesDir
-            val exportsDir = File(exportsBase, "exports").apply {
-                if (!exists()) {
-                    check(mkdirs()) { "Unable to create exports directory: $this" }
-                }
-                check(isDirectory) { "Exports path is not a directory: $this" }
-            }
-            val finalFile = File(exportsDir, "horizon_session_$safeSessionToken.zip")
-            val tempZipFile = File(exportsDir, ".$safeSessionToken." + System.nanoTime() + ".zip.tmp")
-            check(!tempZipFile.exists()) { "Temporary ZIP path collision: $tempZipFile" }
-            temporaryZip = tempZipFile
-
-            val archiveFilesWithoutChecksums = listOf(
-                manifestFile, jsonFile, csvFile, eventsJsonFile, eventsCsvFile, sessionLogFile,
-                capabilityFile, permissionsFile, auditFile, gnssDomainFile, satelliteEvidenceCsvFile, antennaEvidenceFile, sqliteFile
+        val satelliteCsvFile = File(tempDir, "satellite_evidence.csv")
+        val satelliteCsvCount = spool.satelliteEvidenceCsv(satelliteCsvFile)
+        if (satelliteCsvCount != summary.satelliteEvidenceCount) {
+            throw ExportStageFailure(
+                "GNSS artifact verification",
+                "Satellite evidence CSV count mismatch: expected=" + summary.satelliteEvidenceCount +
+                    " actual=" + satelliteCsvCount
             )
+        }
+
+        val antennaFile = File(tempDir, "gnss_antenna_evidence.json")
+        val antennaJsonCount = GnssDomainSnapshotJsonWriter.writeAntennaEvidence(antennaFile, spool)
+        if (antennaJsonCount != summary.antennaEvidenceCount) {
+            throw ExportStageFailure(
+                "GNSS artifact verification",
+                "Antenna evidence JSON count mismatch: expected=" + summary.antennaEvidenceCount +
+                    " actual=" + antennaJsonCount
+            )
+        }
+        return GnssArtifacts(domainFile, satelliteCsvFile, antennaFile)
+    }
+
+    private suspend fun writePrimaryArtifacts(
+        session: SessionEntity,
+        sessionId: String,
+        collected: CollectedExport,
+        spool: GnssCorrelationSpool,
+        tempDir: File
+    ): ExportArtifactBundle {
+        val manifest = DatasetManifest(
+            exportTimestampUtcMs = System.currentTimeMillis(),
+            schemaVersion = session.schemaVersion,
+            sessionId = sessionId,
+            deviceManufacturer = session.deviceManufacturer,
+            deviceModel = session.deviceModel,
+            totalObservations = collected.roomCount,
+            totalSystemEvents = collected.systemEventCount,
+            totalErrorEvents = collected.errorEventCount,
+            startTimeUtcMs = session.startTimeMs,
+            endTimeUtcMs = session.endTimeMs,
+            capabilityReportJson = session.capabilityReportJson,
+            permissionStateJson = session.permissionStateJson,
+            sequenceMin = collected.audit.firstSequence,
+            sequenceMax = collected.audit.lastSequence,
+            integrityClean = collected.audit.isClean,
+            sequenceContiguous = collected.audit.sequenceContiguous,
+            ingestionTimestampsNonDecreasing = collected.audit.ingestionTimestampsNonDecreasing,
+            ingestionTimestampedObservationCount = collected.audit.ingestionTimestampedObservationCount,
+            sourceTimestampRegressions = collected.audit.sourceTimestampRegressions,
+            sourceTimestampedObservationCount = collected.audit.sourceTimestampedObservationCount,
+            gnssDeliveryDiagnosticsJson = runCatching {
+                JSONObject(session.deviceMetadataJson).optJSONObject("gnssDeliveryDiagnostics")?.toString() ?: "{}"
+            }.getOrDefault("{}")
+        )
+        val manifestFile = File(tempDir, "dataset_manifest.json")
+        manifestFile.writeText(manifest.toJson().toString(2))
+
+        val observations = writeObservationArtifacts(session, sessionId, collected, tempDir)
+        if (observations.outputCount != collected.roomCount ||
+            observations.jsonCount != collected.roomCount ||
+            observations.outputEventCount != collected.systemEventCount + collected.errorEventCount ||
+            observations.eventJsonCount != observations.outputEventCount
+        ) {
+            throw ExportStageFailure(
+                "stream verification",
+                "Pass count mismatch: room=" + collected.roomCount +
+                    " output=" + observations.outputCount + " json=" + observations.jsonCount +
+                    " events=" + observations.outputEventCount + "/" + observations.eventJsonCount
+            )
+        }
+
+        val capabilityFile = File(tempDir, "capabilities.json")
+        capabilityFile.writeText(JSONObject(session.capabilityReportJson).toString(2))
+        val permissionsFile = File(tempDir, "permissions.json")
+        permissionsFile.writeText(JSONObject(session.permissionStateJson).toString(2))
+        val auditFile = File(tempDir, "integrity_audit.json")
+        auditFile.writeText(collected.audit.toJson().toString(2))
+
+        val gnss = writeGnssArtifacts(spool, collected.gnssSummary, tempDir)
+        val sqliteFile = File(tempDir, "horizon_session.sqlite")
+        writeSessionSqlite(sqliteFile, session, sessionId, collected.audit, collected.roomCount)
+
+        val csvRowCount = observations.csvFile.useLines { it.drop(1).count { row -> row.isNotBlank() } }
+        val sqliteCount = verifySqlite(sqliteFile, sessionId)
+        if (observations.jsonCount != collected.roomCount ||
+            csvRowCount != collected.roomCount ||
+            sqliteCount != collected.roomCount
+        ) {
+            throw ExportStageFailure(
+                "post-write verification",
+                "Count mismatch: room=" + collected.roomCount + " json=" + observations.jsonCount +
+                    " csv=" + csvRowCount + " sqlite=" + sqliteCount
+            )
+        }
+
+        return ExportArtifactBundle(
+            filesWithoutChecksums = listOf(
+                manifestFile,
+                observations.jsonFile,
+                observations.csvFile,
+                observations.eventsJsonFile,
+                observations.eventsCsvFile,
+                observations.sessionLogFile,
+                capabilityFile,
+                permissionsFile,
+                auditFile,
+                gnss.domainFile,
+                gnss.satelliteEvidenceCsvFile,
+                gnss.antennaEvidenceFile,
+                sqliteFile
+            ),
+            expectedCount = collected.roomCount,
+            gnssSummary = collected.gnssSummary
+        )
+    }
+
+    private suspend fun buildAndPublishArchive(
+        sessionId: String,
+        safeSessionToken: String,
+        artifacts: ExportArtifactBundle,
+        tempDir: File
+    ): ExportResult.Success {
+        val exportsBase = context.getExternalFilesDir(null) ?: context.filesDir
+        val exportsDir = File(exportsBase, "exports").apply {
+            if (!exists()) check(mkdirs()) { "Unable to create exports directory: " + this }
+            check(isDirectory) { "Exports path is not a directory: " + this }
+        }
+        val finalFile = File(exportsDir, "horizon_session_" + safeSessionToken + ".zip")
+        val temporaryZip = File(exportsDir, "." + safeSessionToken + "." + System.nanoTime() + ".zip.tmp")
+        try {
+            check(!temporaryZip.exists()) { "Temporary ZIP path collision: " + temporaryZip }
             val checksumsFile = File(tempDir, "checksums.sha256")
             checksumsFile.bufferedWriter().use { writer ->
-                archiveFilesWithoutChecksums.forEach { file ->
-                    writer.appendLine("${sha256File(file)}  ${file.name}")
+                artifacts.filesWithoutChecksums.forEach { file ->
+                    writer.appendLine(sha256File(file) + "  " + file.name)
                 }
             }
-            val archiveFiles = archiveFilesWithoutChecksums + checksumsFile
-            ZipOutputStream(tempZipFile.outputStream().buffered()).use { zip ->
+            val archiveFiles = artifacts.filesWithoutChecksums + checksumsFile
+            ZipOutputStream(temporaryZip.outputStream().buffered()).use { zip ->
                 archiveFiles.forEach { file ->
                     zip.putNextEntry(ZipEntry(file.name))
                     file.inputStream().use { input -> input.copyTo(zip) }
@@ -288,28 +449,18 @@ class ExportEngine(
                 }
             }
 
-            // Verify the complete candidate before touching an existing export. Prefer an atomic
-            // same-directory replacement; leave the previous final file intact if verification fails.
-            val readback = verifyFinalArchive(tempZipFile, sessionId, roomCount)
-            if (readback != null) {
-                return@withContext ExportResult.Failed("readback", readback)
-            }
-            replaceAtomically(tempZipFile, finalFile)
-            temporaryZip = null
-
-            Log.i(TAG, "Export SUCCESS session=$sessionId observations=$roomCount file=$finalFile")
-            ExportResult.Success(finalFile, roomCount)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Log.e(TAG, "Export failed for session=$sessionId", e)
-            ExportResult.Failed("exception", e.message ?: e.toString())
+            val readback = verifyFinalArchive(
+                temporaryZip, sessionId, artifacts.expectedCount, artifacts.gnssSummary
+            )
+            if (readback != null) throw ExportStageFailure("readback", readback)
+            replaceAtomically(temporaryZip, finalFile)
+            Log.i(TAG, "Export SUCCESS session=" + sessionId +
+                " observations=" + artifacts.expectedCount + " file=" + finalFile)
+            return ExportResult.Success(finalFile, artifacts.expectedCount)
         } finally {
-            tempDir.deleteRecursively()
-            temporaryZip?.delete()
+            temporaryZip.delete()
         }
     }
-
     /**
      * Writes a JSON array incrementally. Avoids retaining every JSONObject and one giant
      * pretty-printed String at once when exporting long measurement sessions.
@@ -337,7 +488,7 @@ class ExportEngine(
         expectedCount: Int
     ): Int {
         var writtenCount = 0
-        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        val db = SQLiteDatabase.openOrCreateDatabase(file.absolutePath, null)
         try {
             db.execSQL("PRAGMA foreign_keys=ON")
             db.execSQL("CREATE TABLE sessions (sessionId TEXT PRIMARY KEY, startTimeMs INTEGER NOT NULL, endTimeMs INTEGER, lifecycleState TEXT NOT NULL, deviceManufacturer TEXT NOT NULL, deviceModel TEXT NOT NULL, androidVersion TEXT NOT NULL, sdkVersion INTEGER NOT NULL, applicationVersion TEXT NOT NULL, schemaVersion INTEGER NOT NULL, deviceMetadataJson TEXT NOT NULL, capabilityReportJson TEXT NOT NULL, permissionStateJson TEXT NOT NULL)")
@@ -471,7 +622,12 @@ class ExportEngine(
         }
     }
 
-    private fun verifyFinalArchive(file: File, sessionId: String, expectedCount: Int): String? {
+    private fun verifyFinalArchive(
+        file: File,
+        sessionId: String,
+        expectedCount: Int,
+        expectedGnss: GnssSpoolSummary
+    ): String? {
         // Verify the archive using disk-backed entries. readBytes() plus retained JSON/CSV strings
         // duplicated the largest export payloads in the 256 MiB app heap and caused OOM on long sessions.
         val verifyDir = File(file.parentFile, "readback_" + safeFileToken(sessionId) + "_" + System.nanoTime())
@@ -573,22 +729,87 @@ class ExportEngine(
             check(entryFiles.getValue("permissions.json").length() > 0L) { "Permission export readback empty" }
             val domainFile = entryFiles.getValue("gnss_domain_snapshot.json")
             check(domainFile.length() > 0L) { "GNSS domain snapshot readback empty" }
-            check(domainFile.useLines { lines ->
-                var hasSatelliteEvidence = false
-                var hasConstellationSummaries = false
-                lines.forEach { line ->
-                    if (line.contains("satelliteEvidence")) hasSatelliteEvidence = true
-                    if (line.contains("constellationSummaries")) hasConstellationSummaries = true
-                }
-                hasSatelliteEvidence && hasConstellationSummaries
-            }) { "GNSS domain snapshot readback invalid" }
-            check(entryFiles.getValue("satellite_evidence.csv").length() > 0L) { "Satellite evidence CSV readback empty" }
-            check(entryFiles.getValue("gnss_antenna_evidence.json").length() > 0L) { "Antenna evidence JSON readback empty" }
+            val domainReadback = readGnssSnapshotReadback(domainFile)
+            check(domainReadback.integers["sampleCount"] == expectedGnss.sampleCount) { "GNSS sampleCount readback mismatch" }
+            check(domainReadback.integers["navigationMessageCount"] == expectedGnss.navigationMessageCount) { "GNSS navigation count readback mismatch" }
+            check(domainReadback.integers["correlatedMeasurementCount"] == expectedGnss.correlatedMeasurementCount) { "GNSS correlated count readback mismatch" }
+            check(domainReadback.integers["statusOnlySatelliteCount"] == expectedGnss.statusOnlySatelliteCount) { "GNSS status-only count readback mismatch" }
+            check(domainReadback.integers["rawOnlySatelliteCount"] == expectedGnss.rawOnlySatelliteCount) { "GNSS raw-only count readback mismatch" }
+            check(domainReadback.arrays["satelliteEvidence"] == expectedGnss.satelliteEvidenceCount) { "GNSS satellite evidence JSON count mismatch" }
+            check(domainReadback.arrays["latestSatelliteEvidence"] == expectedGnss.latestSatelliteEvidenceCount) { "GNSS latest evidence JSON count mismatch" }
+            check(domainReadback.arrays["historyPoints"] == expectedGnss.historyPointCount) { "GNSS history JSON count mismatch" }
+            check(domainReadback.arrays["distinctFrequenciesHz"] == expectedGnss.distinctFrequencyCount) { "GNSS frequency JSON count mismatch" }
+            check(domainReadback.arrays["constellationSummaries"] == expectedGnss.constellationSummaryCount) { "GNSS constellation summary JSON count mismatch" }
+            check(domainReadback.arrays["antennaEvidence"] == expectedGnss.antennaEvidenceCount) { "GNSS antenna evidence embedded count mismatch" }
+
+            val satelliteEvidenceFile = entryFiles.getValue("satellite_evidence.csv")
+            check(satelliteEvidenceFile.length() > 0L) { "Satellite evidence CSV readback empty" }
+            val satelliteCsvCount = satelliteEvidenceFile.useLines { lines -> lines.drop(1).count { it.isNotBlank() } }
+            check(satelliteCsvCount == expectedGnss.satelliteEvidenceCount) { "Satellite evidence CSV readback count mismatch" }
+            val antennaFile = entryFiles.getValue("gnss_antenna_evidence.json")
+            check(antennaFile.length() > 0L) { "Antenna evidence JSON readback empty" }
+            check(countRootJsonArray(antennaFile) == expectedGnss.antennaEvidenceCount) { "Antenna evidence JSON readback count mismatch" }
             return null
         } catch (e: Exception) {
             return e.message ?: e.toString()
         } finally {
             verifyDir.deleteRecursively()
+        }
+    }
+
+    private data class GnssSnapshotReadback(
+        val integers: Map<String, Int>,
+        val arrays: Map<String, Int>
+    )
+
+    private fun readGnssSnapshotReadback(file: File): GnssSnapshotReadback {
+        val integers = linkedMapOf<String, Int>()
+        val arrays = linkedMapOf<String, Int>()
+        val integerFields = setOf(
+            "sampleCount", "navigationMessageCount", "correlatedMeasurementCount",
+            "statusOnlySatelliteCount", "rawOnlySatelliteCount"
+        )
+        val arrayFields = setOf(
+            "satelliteEvidence", "latestSatelliteEvidence", "historyPoints",
+            "distinctFrequenciesHz", "constellationSummaries", "antennaEvidence"
+        )
+        JsonReader(file.reader()).use { reader ->
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val name = reader.nextName()
+                when {
+                    name in integerFields -> {
+                        if (reader.peek() == JsonToken.NUMBER) integers[name] = reader.nextInt()
+                        else reader.skipValue()
+                    }
+                    name in arrayFields -> {
+                        reader.beginArray()
+                        var count = 0
+                        while (reader.hasNext()) {
+                            reader.skipValue()
+                            count += 1
+                        }
+                        reader.endArray()
+                        arrays[name] = count
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+        }
+        return GnssSnapshotReadback(integers, arrays)
+    }
+
+    private fun countRootJsonArray(file: File): Int {
+        JsonReader(file.reader()).use { reader ->
+            reader.beginArray()
+            var count = 0
+            while (reader.hasNext()) {
+                reader.skipValue()
+                count += 1
+            }
+            reader.endArray()
+            return count
         }
     }
 
@@ -749,13 +970,6 @@ class ExportEngine(
     companion object {
         private const val TAG = "HorizonExport"
         private const val PAGE_SIZE = 256
-        // The 2026-10-18 verified 93,754-row field session contains 43,345 GNSS correlation
-        // source rows and 42,981,919 raw-payload characters. These caps cover that observed load
-        // with headroom while still failing closed on unbounded future input.
-        private const val MAX_GNSS_CORRELATION_SOURCE_ROWS = 50_000
-        private const val MAX_GNSS_CORRELATION_PAYLOAD_CHARS = 64L * 1024L * 1024L
-        private const val MAX_SATELLITES_PER_STATUS_ROW = 2_000
-        private const val MAX_GNSS_STATUS_SATELLITES = 100_000
         private val GNSS_CORRELATION_TYPES = setOf(
             "GNSS_STATUS",
             "GNSS_RAW_MEASUREMENT",

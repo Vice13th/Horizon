@@ -174,3 +174,19 @@ See [State machines and protocols](STATE_MACHINES.md) and [Android–ESP32 archi
 ## 11. Change-control rules for data contracts
 
 Any change to a field name, unit, nullability, timestamp domain, enum, CSV column, database schema, message ID, payload layout or sequence behavior must update producer and consumer, this document, relevant tests and compatibility/migration notes. Retain an explicit unknown/abstention path when input is insufficient.
+
+## 12. Session export and GNSS delivery diagnostics
+
+The export archive is a serialization of persisted session evidence, not a record of every platform callback that may have been emitted. Its `dataset_manifest.json` records the session identity, observation count, sequence bounds, integrity flags, timestamp audit fields and `gnssDeliveryDiagnostics` snapshot. The same delivery diagnostics are checked against the session metadata in the exported SQLite database and session log.
+
+Delivery diagnostics distinguish:
+- `attempted`: callbacks counted at the relevant delivery boundary;
+- `accepted`: callbacks accepted by the downstream persistence path;
+- `rejected`: callbacks rejected before durable Room persistence;
+- `countsComplete` and `invariantsHold`: whether final counters are complete and satisfy the conservation checks.
+
+For a finalized stream, the expected conservation identity is `attempted = accepted + rejected`. Accepted-to-persisted reconciliation is checked during archive verification. A correct archive does not imply zero upstream rejection: only the accepted, persisted rows can be exported.
+
+The GNSS correlation snapshot is derived from the four persisted types `GNSS_STATUS`, `GNSS_RAW_MEASUREMENT`, `GNSS_NAVIGATION_MESSAGE` and `GNSS_ANTENNA_INFO`. The output records derived match categories and provenance; it does not claim that navigation messages were decoded into ephemerides or that a position solution was independently validated.
+
+See [Bounded export pipeline](EXPORT_PIPELINE.md) for the complete archive member list, matching windows, page-size contract, benchmark observations, callback rejection example and evidence limits.

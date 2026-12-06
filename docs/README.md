@@ -9,6 +9,7 @@ Read the capability status first, then use the engineering references for implem
 | [System architecture](architecture/SYSTEM_ARCHITECTURE.md) | Runtime components, ownership, wiring, data flow and trust boundaries |
 | [Module/API reference](API_REFERENCE.md) | Gradle module graph, interfaces, primary entry points and dependency boundaries |
 | [Data contracts](DATA_CONTRACTS.md) | DTO fields, Room entities, timestamp domains, units, provenance and compatibility |
+| [Bounded export pipeline](EXPORT_PIPELINE.md) | SQLite spool architecture, correlation semantics, archive parity, device measurements and acquisition-loss limits |
 | [State machines and protocols](STATE_MACHINES.md) | Session/service transitions, analysis generations, USB connection and frame protocol |
 | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) | GNSS timing, pseudorange, WLS, Fusion statistics and orbit geometry |
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |

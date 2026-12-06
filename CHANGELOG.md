@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2
+
+- Integrated the verified TSK-039 bounded GNSS export path: 256-row keyset ingestion, private per-export SQLite spool, indexed correlation queries, cancellation-aware reads and streamed domain JSON/CSV output.
+- Preserved the in-memory `GnssCorrelationEngine` as the semantic reference and added regression coverage for status ranking, navigation duplicate handling, latest-evidence tie behavior and status-window boundaries.
+- Removed session-wide correlation row/payload cutoffs while retaining the per-status-row pathological-input guard of 2,000 satellites; no persisted rows are silently truncated.
+- Bumped Android app metadata to versionCode 3 / `2.0.0-alpha.2`. Room schema remains version 7; no migration or schema change was introduced.
+- Added the technical export/data-completeness reference with anonymized target-device measurements, parity/integrity results, reproducibility steps and explicit verification limits.
+- Target-device evidence: exact GNSS snapshot parity for 84,970- and 145,550-observation sessions; all 13 archive member checksums and ZIP CRC checks passed; exported SQLite integrity and sequence checks passed; Room source database remained byte-identical.
+- Critical limitation: one measured session rejected 29,954 of 97,830 GNSS callbacks (30.62%) before Room persistence. This is a separate upstream acquisition/backpressure issue; the exporter preserves only persisted evidence.
+- Fresh public-candidate gate: 756 JVM tests passed (0 failures, 0 errors, 3 skipped); debug APK assembly and lint succeeded (57 findings: 53 warnings, 4 hints, 0 errors); repository consistency and `git diff --check` passed.
+- No production release signing, release build, instrumentation suite or deliberate failure/cancellation fault injection is claimed.
+
+
 ## 2026-12-06 - Engineering documentation expansion
 
 - Added module/API reference, data contracts, Room schema and migration notes, timestamp/unit/provenance semantics, and source-to-test traceability.

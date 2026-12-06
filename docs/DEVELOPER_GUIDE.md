@@ -12,7 +12,7 @@ Run all commands from the repository root. This guide describes the checked-in s
 | Android minimum SDK | 26 |
 | Kotlin/JVM target | 17 |
 | Gradle wrapper | 8.11.1 |
-| Android app version | 2.0.0-alpha.1, versionCode 2 |
+| Android app version | 2.0.0-alpha.2, versionCode 3 (development alpha; no production signing) |
 | ESP32 board target used for compile evidence | esp32:esp32:esp32 |
 | C++ host protocol test standard | C++17 |
 
@@ -45,13 +45,13 @@ The project also includes scripts/BOOTSTRAP_GRADLE_WINDOWS.ps1, which bootstraps
 Windows PowerShell:
 
 ~~~powershell
-.\gradlew.bat :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel --console=plain
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel --console=plain
 ~~~
 
 Linux/macOS:
 
 ~~~shell
-./gradlew :app:testPrimaryDebugUnitTest :orbitcore-bridge:testDebugUnitTest :neural-lab:testDebugUnitTest :neural-lab-contracts:test --no-daemon --max-workers=1 --no-parallel --console=plain
+./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel --console=plain
 ~~~
 
 The :propagation-contract:test task is currently NO-SOURCE. Do not count it as a passing suite. The :orbitcore-v2 module has no dedicated test source directory in the current snapshot; propagation behavior is exercised through app/bridge contract and reference-vector tests.
@@ -138,6 +138,10 @@ Room schema version is currently 7. Before changing an entity or DAO:
 6. update [Data contracts](DATA_CONTRACTS.md).
 
 Do not add destructive fallback migration. Existing v6→v7 migration intentionally replaces only the re-fetchable orbit cache because old rows lack required SGP4/SDP4 source fields; it does not delete session/observation evidence.
+
+### Export pipeline verification
+
+The exporter is verified against persisted Room data, not against every callback emitted by Android. Before changing export/correlation behavior, preserve the in-memory `GnssCorrelationEngine` as the semantic reference, update the matching/order tests, and rerun the full serialized Gradle gate. For changes to SQLite schema, indexes, keyset continuation, cursor cancellation or archive members, repeat target-device archive parity and SQLite integrity checks. Review the [Bounded export pipeline](EXPORT_PIPELINE.md) evidence limits; a JVM test does not exercise Android's SQLite runtime.
 
 ## 9. Protocol change workflow
 

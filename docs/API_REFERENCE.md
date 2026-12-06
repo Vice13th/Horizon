@@ -1,6 +1,6 @@
 # Module and API reference
 
-**Source baseline:** application and firmware code at 0672a07aec6096766ca9cdfebd27485de6a20fcc. This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
+**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-06). This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
 
 ## 1. Gradle module graph
 
@@ -194,7 +194,22 @@ MicrocontrollerTransport exposes device enumeration, connect, write, disconnect,
 
 The current transport accepts only Silicon Labs CP210x VID 0x10C4, PID 0xEA60, configures 115200 baud / 8-N-1 and asks Android for temporary USB permission. It does not expose a general peripheral-control API.
 
-## 8. Error and compatibility conventions
+## 8. Session export APIs
+
+Sources:
+- `app/src/main/kotlin/horizon/observatory/export/ExportEngine.kt`
+- `app/src/main/kotlin/horizon/observatory/export/GnssCorrelationSpool.kt`
+- `app/src/main/kotlin/horizon/observatory/export/GnssDomainSnapshotJsonWriter.kt`
+
+`ExportEngine.exportSession(sessionId)` accepts only `COMPLETED` or `CRASH_CLOSED` sessions. It reads observations from the Room repository in ordered 256-row keyset pages, incrementally audits the persisted sequence/timestamp stream, and writes GNSS correlation inputs to a private per-export SQLite spool. The live Room database is not used as scratch storage.
+
+`GnssCorrelationSpool` is an internal Android-SQLite adapter. It stores parsed status/raw/navigation/antenna records, correlated evidence, latest-per-satellite evidence and incremental summaries in indexed tables. Its cursor APIs return pages of at most 256 rows. It is not a public persistence API and its schema is temporary implementation detail.
+
+`GnssDomainSnapshotJsonWriter.write(file, spool)` serializes the GNSS snapshot from spool pages; the existing snapshot overload remains available as the in-memory reference writer. Satellite evidence CSV and antenna JSON are also streamed from the spool. The archive verifier performs disk-backed readback, member checksum, row-count and SQLite checks before publication.
+
+The exporter is lossless relative to the persisted Room session when parity checks pass; it cannot recover callbacks rejected before Room. See [Bounded export pipeline](EXPORT_PIPELINE.md) for measured evidence and explicit limits.
+
+## 9. Error and compatibility conventions
 
 - Prefer typed result/status/abstention fields over sentinel numeric values.
 - Preserve unknown/missing values as null or explicit UNKNOWN/UNAVAILABLE states.
@@ -203,9 +218,10 @@ The current transport accepts only Silicon Labs CP210x VID 0x10C4, PID 0xEA60, c
 - Add tests at the contract boundary when changing field names, units, sequence rules or wire formats.
 - Update the traceability matrix and data-contract document whenever a contract changes.
 
-## 9. Related documents
+## 10. Related documents
 
 - [Data contracts](DATA_CONTRACTS.md)
+- [Bounded export pipeline](EXPORT_PIPELINE.md)
 - [State machines and protocols](STATE_MACHINES.md)
 - [Developer guide](DEVELOPER_GUIDE.md)
 - [Traceability matrix](TRACEABILITY_MATRIX.md)
