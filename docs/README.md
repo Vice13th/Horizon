@@ -16,6 +16,7 @@ Read the capability status first, then use the engineering references for implem
 | [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
 | [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
+| [Microcontroller source index](../microcontrollers/README.md) | ESP32 firmware source, pinned Arduino CLI build profile, UART protocol and host codec tests |
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |

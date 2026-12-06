@@ -19,7 +19,6 @@
 | ESP32 firmware | Source and compile evidence | HELLO/CAPABILITIES, PING/PONG, HEARTBEAT, ERROR; command rejection | General-purpose peripheral control |
 | ESP32 host protocol tests | Verified in Debug | MSVC build and CTest 1/1; eight codec/stream/sequence test groups | Release-config test harness is not currently valid because NDEBUG disables assert checks |
 | ESP32 Wi-Fi SoftAP | Optional build-time behavior | Starts only with a valid local password in `secrets.h` | Always-on AP or tested RF behavior |
-| Arduino Uno bridge | Separate firmware target | Independent sketch source | Same protocol/feature set as ESP32 unless separately verified |
 | Production release | Not established | Debug APK build evidence | Production signing, store readiness or release qualification |
 
 ## Important numerical limits

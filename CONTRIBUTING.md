@@ -15,7 +15,7 @@ Keep changes focused, preserve module boundaries and treat data, database and wi
 Update the relevant files when changing:
 - Kotlin interfaces, DTOs, JSON payload keys or module dependencies: docs/API_REFERENCE.md and docs/DATA_CONTRACTS.md;
 - timestamp semantics, units, GNSS equations, estimator assumptions or thresholds: docs/computation/NUMERICAL_PIPELINES.md;
-- session/service lifecycle, USB behavior or firmware message handling: docs/STATE_MACHINES.md and firmware/README.md;
+- session/service lifecycle, USB behavior or firmware message handling: docs/STATE_MACHINES.md and microcontrollers/README.md;
 - model schemas, data labels, dataset rights, inference behavior or promotion gates: docs/neural-lab/README.md and docs/research/NEURAL_GNSS_RESEARCH_REGISTER.md;
 - build commands, migrations or test suites: docs/DEVELOPER_GUIDE.md and docs/BUILD_AND_VALIDATION.md;
 - new/changed tests: docs/TRACEABILITY_MATRIX.md;
