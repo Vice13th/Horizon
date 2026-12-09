@@ -112,6 +112,18 @@ The fresh test run emitted the existing Gradle 8.11.1 deprecation warning (Kotli
 
 The export's Android-device archive-parity evidence is separate from this public candidate's JVM/build gate and is detailed in [Bounded export pipeline](EXPORT_PIPELINE.md). No connected Android instrumentation test, release build or production signing was performed.
 
+## 7a. 2026-12-09 NavLab verification
+
+Use the canonical primary debug task with the opt-in property:
+
+~~~shell
+./gradlew :app:testPrimaryDebugUnitTest :app:assemblePrimaryDebug :app:assemblePrimaryDebugAndroidTest -PhorizonNavLab=true
+adb install -r app/build/outputs/apk/primary/debug/app-primary-debug.apk
+adb shell am start -W -n horizon.observatory.v2.debug.navlab/horizon.observatory.ui.MainActivity
+~~~
+
+Verify package and hash before installation. Debug signer must match an already-installed NavLab to update; never uninstall or clear data to bypass a mismatch. Device tests require an authorized idle target. [Actual test evidence](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md). Handset-verified APK SHA-256: 20b99731a868b9f16480116388b68b329e93b544d631a689feed84f363bc20ef; runtime source commit f1f362ed1f5475ccddbd760bb94e78db4ade96a5. Later validation-only changes do not modify runtime code. App JVM: 748 total, 745 passed, 3 skipped. No signed production release.
+
 ## 8. What these checks do not prove
 
 - no physical phone-to-ESP32 OTG acceptance;

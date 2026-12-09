@@ -151,7 +151,7 @@ The per-stream and total counters satisfy the conservation identity:
 
 The accepted count (67,876) matches the correlation source rows in that session. Antenna callbacks were zero in this capture.
 
-**Interpretation:** the 30.62% rejected callback rate is an upstream collection/backpressure loss, not an export-spool loss. The exporter cannot reconstruct rejected callbacks. A separate acquisition task must investigate callback/channel pressure, thread constraints and persistence policy; it must not be hidden by describing the exported archive as a complete receiver capture.
+**Interpretation:** the 30.62% rejected callback rate is an upstream collection/backpressure loss, not an export-spool loss. The exporter cannot reconstruct rejected callbacks. The 2026-12-09 bounded acquisition batching and device stress address this path; the historical loss remains valid, and newer zero-loss trials do not establish universal completeness. [Acquisition validation](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
 
 ## 9. Automated checks and verification limits
 

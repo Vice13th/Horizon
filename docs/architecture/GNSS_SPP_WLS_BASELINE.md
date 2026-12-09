@@ -12,6 +12,8 @@
 
 The adapter does not invoke `SppWlsBaseline`; the solver is not the live positioning output of the app.
 
+Galileo I/NAV decoding, CRC, CED assembly and broadcast reference-epoch ECEF/clock propagation now exist as separate diagnostics. No live transmit-time join or Galileo pseudorange path is enabled. [Validation](../GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
+
 ## 2. GPS L1 C/A derivation contract
 
 Only GPS constellation, code type `C`, and the nominal GPS L1 carrier frequency are accepted. Required clock/measurement evidence includes:

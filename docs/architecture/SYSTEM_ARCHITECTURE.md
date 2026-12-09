@@ -113,6 +113,8 @@ The current app has a staged but incomplete positioning path:
 
 The final solver is not called by the raw-observation adapter or session analysis engine. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot.
 
+The 2026-12-09 Galileo diagnostic path adds I/NAV CRC, typed CED assembly and reference-epoch satellite-state calculation in the bounded GNSS presentation window. It does not connect to a qualified live PVT path. GNSS callbacks use a bounded channel and micro-batches before durable enqueue/drain; other sources retain singleton ingress. [Acquisition checkpoint](../GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md).
+
 ## 7. Neural Lab boundary
 
 The public `:neural-lab` module contains a bounded streaming parser for user-selected GNSSLogger Raw CSV and a Compose summary panel. It reports row counts, constellation/SVID counts, C/N0 summary and a bounded sample of parse issues. It does not retain the selected source URI or raw rows.

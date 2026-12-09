@@ -74,3 +74,7 @@ Before a public production release:
 8. Keep private datasets, model checkpoints, signing keys, Wi-Fi secrets and user observation data outside the public source and build artifacts unless a separate approval explicitly permits distribution.
 
 No dependency vulnerability scan, full transitive license audit or SBOM generation was performed during this documentation update.
+
+## Public timing fixture
+
+The 117-row numeric timing fixture derives from Google's Apache-2.0 GPS Measurement Tools sample. Attribution, hash and license are retained in [reference reproduction](../scripts/validation/galileo/README.md) and [upstream license](../app/src/test/resources/gnss/GOOGLE_GPS_MEASUREMENT_TOOLS_LICENSE.txt). It contains no location or sensor fields. RINEX/SP3 binaries are not redistributed. No new runtime dependency.

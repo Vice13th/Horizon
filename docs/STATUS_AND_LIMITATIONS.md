@@ -1,12 +1,15 @@
 # Capability status and limitations
 
-**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-06. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md).
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-09. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
 | Android observation app | Implemented | Kotlin/Compose UI, session lifecycle, acquisition sources, Room persistence, export | Universal sensor/radio availability |
 | Raw GNSS capture | Implemented, device-dependent | Android measurement/status/navigation callbacks and clock context | Complete navigation decoding or independent PVT |
-| GNSS callback delivery | Instrumented, loss observed | Per-stream attempted/accepted/rejected counters and archive conservation checks | Lossless callback acquisition; one measured session rejected 30.62% before Room |
+| GNSS callback delivery | Bounded batching; two live trials and controlled storage stress passed | 512-row channel; 1,142/1,142 live GNSS rows and 1,600/1,600 controlled raw rows | Universal losslessness or full-service high-load proof; historical upstream loss remains recorded |
+| Galileo I/NAV and CED | Diagnostic implementation | Nominal words, CRC-24Q, typed words 1-4, bounded grouping | Authentication, full constellation coverage or qualified live ephemeris |
+| Galileo ECEF and clock | Numerical and historical external screening | Reference-week propagation; 4,616 RINEX/SP3 comparisons | Fully aligned SISRE, absolute GST, signal-specific BGD or live PVT |
+| Android TimeOffset | Software contract verified | Additive API/HAL convention, synthetic and 117 public nonzero GPS rows | Independent physical sign calibration |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
 | SPP/WLS | Implemented, isolated numerical core | Four-state single-epoch WLS from supplied ranges and satellite ECEF; QR/SVD checks; synthetic tests | Live GNSS position, DOP/covariance, integrity or ground-truth accuracy |
@@ -38,7 +41,7 @@
 3. Qualify USB OTG end-to-end on each target phone/board combination.
 4. The ESP32 host protocol test passes in CMake Debug (MSVC, 8 test groups); if Release-mode testing is required, fix the assert/NDEBUG interaction with the warnings-as-errors policy and verify both configurations.
 5. Complete neural dataset licensing/provenance, label quality, grouped splits, calibration, OOD and cross-device evaluation before model distribution or deployment.
-6. Investigate upstream GNSS callback/channel backpressure; the measured 30.62% rejection rate occurs before Room and is not repaired by export.
+6. Complete a matched, high-load full-service/HAL backpressure trial. Historical rejection is upstream of export; newer live and controlled storage trials passed. [Evidence](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
 7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
 

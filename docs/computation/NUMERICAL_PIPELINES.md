@@ -178,7 +178,7 @@ A `SOLVED` result means the supplied mathematical inputs passed the implemented 
 - the solver has covariance/DOP output;
 - the solver has been validated against a live device or independent ground truth.
 
-Broadcast navigation-message decoding, ephemeris health/age checks, satellite clock and orbit at signal transmit time, Sagnac/Earth-rotation treatment, atmospheric models, multi-constellation clock states and full uncertainty propagation remain upstream requirements.
+Galileo nominal I/NAV decoding, typed CED, diagnostic age screening and reference-epoch broadcast satellite clock/ECEF now exist in isolation. Absolute GST, qualified ephemeris health, signal-transmission-time integration, Sagnac/Earth-rotation treatment, BGD, atmospheric models, multi-constellation clock states and full uncertainty propagation remain upstream requirements.
 
 ## 4. Fusion and robust observation diagnostics
 
@@ -261,6 +261,10 @@ The current topocentric implementation also computes a radial range-rate project
 No neural network is executed by the public Neural Lab screen. The current CSV parser computes aggregate import statistics only. The `GnssMlPolicy` class is a guarded integration seam; it is not a model.
 
 Private research has explored self-supervised feature reconstruction and future supervised satellite-wise models, but the private dataset and model artifacts are not included in this repository. See [Neural Lab and ML status](../neural-lab/README.md).
+
+## 7a. Galileo broadcast propagation diagnostics
+
+Kepler equation is solved using Newton iteration; second-harmonic corrections apply to argument of latitude, radius and inclination, with Earth rotation in the ascending node. Clock polynomial uses a separate toc reference and adds eccentricity relativity. Inputs use explicit seconds relative to reference GST week; outputs are GTRF/ECEF meters and clock seconds. The 7,200 s age bound is a diagnostic gate, not a broadcast validity guarantee. [External replay and limits](../GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
 
 ## 8. End-to-end positioning chain: missing components
 

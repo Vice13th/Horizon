@@ -105,6 +105,10 @@ GpsPseudorangeResult may carry pseudorange metres, uncertainty metres, GPS week,
 
 See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) for exact equations and unit conversions.
 
+### Galileo CED and delivery contracts
+
+Android measurement epoch is TimeNanos + TimeOffsetNanos; bias subtraction and week normalization remain separate. The public nonzero fixture verifies arithmetic, not physical sign calibration. Nominal Galileo I/NAV input uses Android type 1537 and 29 packed bytes; CRC-24Q covers 196 protected bits plus 24 CRC bits. CED grouping uses session, SVID, full 10-bit IODnav and monotonic collection time; 120 s is a collection policy, not orbit validity. ECEF outputs are meters, clock terms seconds. Raw evidence/export schemas are unchanged. Finalized delivery conservation does not imply receiver completeness.
+
 ## 6. SPP/WLS solver input/output
 
 SppObservation requires:

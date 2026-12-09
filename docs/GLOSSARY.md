@@ -39,3 +39,12 @@
 | Sequence number | Per-session monotonic record order; not a timestamp. |
 | SHADOW mode | Model inference may be evaluated but does not replace the legacy selected value. |
 | SoftAP | ESP32-hosted Wi-Fi access point; disabled unless a valid local password is supplied. |
+| CED | Galileo Clock and Ephemeris Data; nominal I/NAV words 1-4. |
+| IODnav | Galileo issue of navigation data; full 10-bit identifier, not absolute freshness. |
+| CRC-24Q | 24-bit cyclic redundancy check; matching CRC is not authentication. |
+| GST | Galileo System Time; absolute week resolution remains an open gate. |
+| GTRF | Galileo Terrestrial Reference Frame. |
+| BGD | Broadcast Group Delay; signal-specific correction, excluded from current diagnostic clock. |
+| SP3 | Precise satellite orbit and clock exchange format. |
+| APC / CoM | Antenna phase center / center of mass; reference-point alignment is required for precise comparison. |
+| SISRE | Signal-in-space range error; current raw SP3 comparisons are not fully aligned SISRE. |
