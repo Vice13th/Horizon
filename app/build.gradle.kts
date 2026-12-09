@@ -34,7 +34,10 @@ android {
     composeOptions { kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get() }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug.profile"
+            manifestPlaceholders["appLabel"] = "Horizon Profile"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

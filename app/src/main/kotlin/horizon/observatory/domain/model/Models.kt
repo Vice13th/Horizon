@@ -105,7 +105,8 @@ data class RawObservation(
     val evidenceStatus: EvidenceStatus = EvidenceStatus.OBSERVED,
     val provenance: ObservationProvenance = ObservationProvenance.RAW_ACQUISITION,
     val timestampDomain: TimestampDomain = TimestampDomain.UNKNOWN,
-    val timestampUncertaintyNs: Long? = null
+    val timestampUncertaintyNs: Long? = null,
+    val gnssProfileOfferNs: Long? = null
 )
 
 fun SourceStatus.toCapabilityState(): CapabilityState = when (this) {

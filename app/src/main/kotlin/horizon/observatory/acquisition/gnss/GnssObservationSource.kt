@@ -44,10 +44,16 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
         }
 
     private val deliveryDiagnostics = GnssDeliveryDiagnostics()
+    @Volatile internal var backpressureProfile = GnssBackpressureProfile(android.os.SystemClock::elapsedRealtimeNanos)
+        private set
 
-    internal fun resetDeliveryDiagnosticsForSession() = deliveryDiagnostics.resetForSession()
+    internal fun resetDeliveryDiagnosticsForSession() {
+        deliveryDiagnostics.resetForSession()
+        backpressureProfile = GnssBackpressureProfile(android.os.SystemClock::elapsedRealtimeNanos)
+    }
 
     internal fun deliveryDiagnosticsSnapshot(): JSONObject = deliveryDiagnostics.snapshot()
+        .put("backpressureProfile", backpressureProfile.snapshot())
 
     internal fun finalizeDeliveryDiagnostics(finalState: String = "FINALIZED") =
         deliveryDiagnostics.finalizeSession(finalState)
@@ -84,16 +90,21 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
     override val observationFlow: Flow<RawObservation> = callbackFlow {
         val manager = locationManager ?: run { close(); return@callbackFlow }
         if (status != SourceStatus.AVAILABLE) { close(); return@callbackFlow }
+        val profile = backpressureProfile
         val callbackExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "horizon-gnss-observations").apply { isDaemon = true }
         }
 
         fun offer(observation: RawObservation) {
-            recordGnssTrySend(deliveryDiagnostics, observation.type) { trySend(observation) }
+            val stamped = observation.copy(gnssProfileOfferNs = profile.nowNanos())
+            profile.offerStarted()
+            val result = recordGnssTrySend(deliveryDiagnostics, stamped.type) { trySend(stamped) }
+            if (result.isFailure) profile.offerRejected()
         }
 
         val measurementCallback = object : GnssMeasurementsEvent.Callback() {
             override fun onGnssMeasurementsReceived(eventArgs: GnssMeasurementsEvent) {
+                profile.recordMeasurementBurst(eventArgs.measurements.size)
                 deliveryDiagnostics.onMeasurementsCallback(eventArgs.measurements.size)
                 val callbackElapsedNs = android.os.SystemClock.elapsedRealtimeNanos()
                 val receiverClock = eventArgs.clock

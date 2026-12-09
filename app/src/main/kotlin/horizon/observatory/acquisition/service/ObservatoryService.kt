@@ -20,6 +20,8 @@ import horizon.observatory.HorizonApplication
 import horizon.observatory.acquisition.cellular.CellInfoSource
 import horizon.observatory.acquisition.gnss.GnssObservationSource
 import horizon.observatory.acquisition.gnss.GnssPipelineStageAccounting
+import horizon.observatory.acquisition.gnss.GnssBackpressureProfile
+import horizon.observatory.acquisition.gnss.measureGnssStage
 import horizon.observatory.acquisition.gnss.LocationFixSource
 import horizon.observatory.acquisition.sensor.SensorObservationSource
 import horizon.observatory.acquisition.sensor.SensorPipelineStageAccounting
@@ -461,6 +463,7 @@ class ObservatoryService : Service() {
         source: T,
         startImmediately: Boolean = false
     ): Job = serviceScope.launch(start = if (startImmediately) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
+        val profile = if (source === gnssRawSource) gnssRawSource.backpressureProfile else null
         val gnssAccounting = GnssPipelineStageAccounting(
             enabled = source === gnssRawSource,
             onCollectorReceipt = gnssRawSource::recordCollectorReceipt,
@@ -474,11 +477,14 @@ class ObservatoryService : Service() {
         try {
             source.start()
             source.observationFlow.collect { observation ->
+                observation.gnssProfileOfferNs?.let { profile?.recordReceipt(it) }
                 // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
                 gnssAccounting.recordCollectorReceipt(observation.type)
                 sensorAccounting.recordCollectorReceipt(observation.type)
                 val admitted = ProcessSessionWriterGate.instance.withWriter(sessionId) {
+                    val waitStarted = profile?.nowNanos()
                     ingressMutex.withLock {
+                        if (waitStarted != null) profile?.recordElapsed(GnssBackpressureProfile.Stage.INGRESS_LOCK_WAIT, waitStarted)
                         if (currentSessionId != sessionId) return@withLock
                         val seq = sequencer?.nextSequenceNumber() ?: return@withLock
                         val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
@@ -495,14 +501,18 @@ class ObservatoryService : Service() {
                         withContext(NonCancellable) {
                             gnssAccounting.enqueueDurably(stamped.type) {
                                 sensorAccounting.enqueueDurably(stamped.type) {
-                                    observationQueue.enqueue(sessionId, stamped)
+                                    profile.measureGnssStage(GnssBackpressureProfile.Stage.DURABLE_ENQUEUE) {
+                                        observationQueue.enqueue(sessionId, stamped)
+                                    }
                                 }
                             }
                             if (resilienceUpdate != null) {
                                 persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
                             }
                         }
-                        observationQueue.drain(sessionId)
+                        profile.measureGnssStage(GnssBackpressureProfile.Stage.ROOM_DRAIN) {
+                            observationQueue.drain(sessionId)
+                        }
                         liveObservationBus.publish(sessionId, stamped.toObservationEntity(sessionId))
                     }
                 }
