@@ -3221,22 +3221,36 @@ private fun constellationLabel(type: Int): String = when (type) {
 
 @Composable
 private fun GalileoCedPanel(rows: List<ObservationEntity>) {
-    var summary by remember(rows) { mutableStateOf<horizon.observatory.analysis.gnss.GalileoCedSummary?>(null) }
+    var summary by remember(rows) {
+        mutableStateOf<Pair<horizon.observatory.analysis.gnss.GalileoCedSummary,
+            List<Triple<Int, Int, horizon.observatory.analysis.gnss.GalileoSatelliteState>>>?>(null)
+    }
     LaunchedEffect(rows) {
         summary = withContext(Dispatchers.Default) {
-            horizon.observatory.analysis.gnss.GalileoCedAssembler.screen(rows.map {
+            val result = horizon.observatory.analysis.gnss.GalileoCedAssembler.screen(rows.map {
                 horizon.observatory.analysis.gnss.GalileoCedRecord(it.sessionId, it.monotonicTimestampNs, it.rawPayloadJson)
             })
+            val states = result.candidates.mapNotNull { c ->
+                horizon.observatory.analysis.gnss.GalileoSatellitePropagator.propagate(c, c.w1.toeSeconds.toDouble())
+                    ?.let { Triple(c.svid, c.w1.toeSeconds, it) }
+            }
+            result to states
         }
     }
     Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("GALILEO CED DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
-            val result = summary
+            val result = summary?.first
             if (result == null) Text("Analyzing bounded observation window")
             else {
                 Text("CRC-24Q: ${result.crcMatches} match / ${result.crcMismatches} mismatch")
                 Text("Historical CED candidates: ${result.candidates.size}; conflicts: ${result.conflicts}; rows: ${result.rows}")
+                val states = summary?.second.orEmpty()
+                Text("Reference-epoch ECEF/clock states: ${states.size} (not live position)")
+                states.lastOrNull()?.let { (svid, toe, state) ->
+                    Text("E$svid at toe=$toe s: X=${"%.3f".format(java.util.Locale.US, state.xMeters/1000)} Y=${"%.3f".format(java.util.Locale.US, state.yMeters/1000)} Z=${"%.3f".format(java.util.Locale.US, state.zMeters/1000)} km")
+                    Text("Clock bias incl. relativity: ${"%.6f".format(java.util.Locale.US, state.clockBiasSeconds*1e6)} us; BGD excluded")
+                }
                 Text("120 s collection policy; no health, authenticity or PVT claim.", style = MaterialTheme.typography.labelSmall)
             }
         }

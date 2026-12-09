@@ -27,6 +27,7 @@ import horizon.observatory.domain.model.TimestampDomain
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.buffer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
@@ -238,7 +239,7 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
             }
             callbackExecutor.shutdownNow()
         }
-    }
+    }.buffer(GNSS_CALLBACK_CAPACITY)
 
     override fun start() = Unit
 

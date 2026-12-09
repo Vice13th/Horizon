@@ -14,6 +14,9 @@ interface PendingObservationDao {
     @Query("SELECT * FROM pending_observations WHERE sessionId = :sessionId ORDER BY sequenceNumber ASC LIMIT 1")
     suspend fun peek(sessionId: String): PendingObservationEntity?
 
+    @Query("SELECT * FROM pending_observations WHERE sessionId = :sessionId ORDER BY sequenceNumber ASC LIMIT :limit")
+    suspend fun peekBatch(sessionId: String, limit: Int): List<PendingObservationEntity>
+
     @Query("DELETE FROM pending_observations WHERE sessionId = :sessionId AND sequenceNumber = :sequenceNumber")
     suspend fun delete(sessionId: String, sequenceNumber: Long): Int
 

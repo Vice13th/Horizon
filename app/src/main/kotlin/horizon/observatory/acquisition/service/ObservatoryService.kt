@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import horizon.observatory.HorizonApplication
 import horizon.observatory.acquisition.cellular.CellInfoSource
+import horizon.observatory.acquisition.gnss.collectGnssBatches
 import horizon.observatory.acquisition.gnss.GnssObservationSource
 import horizon.observatory.acquisition.gnss.GnssPipelineStageAccounting
 import horizon.observatory.acquisition.gnss.LocationFixSource
@@ -473,43 +474,51 @@ class ObservatoryService : Service() {
         )
         try {
             source.start()
-            source.observationFlow.collect { observation ->
-                // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
-                gnssAccounting.recordCollectorReceipt(observation.type)
-                sensorAccounting.recordCollectorReceipt(observation.type)
+            suspend fun persistBatch(observations: List<RawObservation>) {
+                observations.forEach { observation ->
+                    // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
+                    gnssAccounting.recordCollectorReceipt(observation.type)
+                    sensorAccounting.recordCollectorReceipt(observation.type)
+                }
                 val admitted = ProcessSessionWriterGate.instance.withWriter(sessionId) {
                     ingressMutex.withLock {
                         if (currentSessionId != sessionId) return@withLock
-                        val seq = sequencer?.nextSequenceNumber() ?: return@withLock
-                        val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
-                        val stamped = observation.copy(
-                            sequenceNumber = seq,
-                            ingestionMonotonicTimestampNs = ingressNs
-                        )
-                        val resilienceUpdate = resilienceRuntime?.accept(stamped)
-                        if (stamped.type == ObservationType.GNSS_FIX) {
-                            publishObservedGnssFix(stamped)
-                        }
-                        ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
-                        // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
-                        withContext(NonCancellable) {
-                            gnssAccounting.enqueueDurably(stamped.type) {
-                                sensorAccounting.enqueueDurably(stamped.type) {
-                                    observationQueue.enqueue(sessionId, stamped)
+                        val published = mutableListOf<RawObservation>()
+                        for (observation in observations) {
+                            val seq = sequencer?.nextSequenceNumber() ?: return@withLock
+                            val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
+                            val stamped = observation.copy(
+                                sequenceNumber = seq,
+                                ingestionMonotonicTimestampNs = ingressNs
+                            )
+                            val resilienceUpdate = resilienceRuntime?.accept(stamped)
+                            if (stamped.type == ObservationType.GNSS_FIX) {
+                                publishObservedGnssFix(stamped)
+                            }
+                            ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
+                            // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
+                            withContext(NonCancellable) {
+                                gnssAccounting.enqueueDurably(stamped.type) {
+                                    sensorAccounting.enqueueDurably(stamped.type) {
+                                        observationQueue.enqueue(sessionId, stamped)
+                                    }
+                                }
+                                if (resilienceUpdate != null) {
+                                    persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
                                 }
                             }
-                            if (resilienceUpdate != null) {
-                                persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
-                            }
+                            published.add(stamped)
                         }
                         observationQueue.drain(sessionId)
-                        liveObservationBus.publish(sessionId, stamped.toObservationEntity(sessionId))
+                        published.forEach { liveObservationBus.publish(sessionId, it.toObservationEntity(sessionId)) }
                     }
                 }
                 if (!admitted && currentSessionId == sessionId) {
                     Log.w(SERVICE_TAG, "Writer ingress rejected observation for session=" + sessionId)
                 }
             }
+            if (source === gnssRawSource) source.observationFlow.collectGnssBatches { persistBatch(it) }
+            else source.observationFlow.collect { persistBatch(listOf(it)) }
         } catch (ce: CancellationException) {
             throw ce
         } catch (failure: Throwable) {

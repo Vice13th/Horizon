@@ -299,6 +299,8 @@ class GpsPseudorangeDeriver {
             }
             if (receiverTowNanos < 0L || receiverTowNanos >= GPS_WEEK_NANOS) return null
 
+            // Android GnssMeasurement API/HAL defines measurement time = TimeNanos + TimeOffsetNanos.
+            // Retain this contract; independent decimal sign tests are not a physical nonzero-offset handset oracle.
             val receiveTowSeconds =
                 (receiverTowNanos.toDouble() + timeOffsetNanos - biasNanos) * NANOS_TO_SECONDS
             val transmitTowSeconds = receivedSvTimeNanos.toDouble() * NANOS_TO_SECONDS

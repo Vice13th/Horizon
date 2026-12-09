@@ -16,7 +16,7 @@ interface ObservationPersistenceQueue {
 
 /**
  * Room-backed handoff queue. Enqueue is durable before the producer can report success.
- * Drain moves one item to the immutable evidence table and deletes the queue row in the same
+ * Drain moves a bounded batch to the immutable evidence table and deletes each queue row in the same
  * Room transaction, so a process death can only leave the queue row present or the evidence row
  * present -- never an acknowledged observation silently lost between the two.
  */
@@ -35,22 +35,23 @@ class RoomObservationPersistenceQueue(
     override suspend fun drain(sessionId: String): Int = drainMutex.withLock {
         var drained = 0
         while (true) {
-            val didDrain = database.withTransaction {
-                val pending = database.pendingObservationDao().peek(sessionId)
-                    ?: return@withTransaction false
+            val count = database.withTransaction {
+                val batch = database.pendingObservationDao().peekBatch(sessionId, 16)
+                for (pending in batch) {
 
-                val inserted = database.observationDao().insertObservation(pending.toObservationEntity())
-                if (inserted == -1L) {
-                    check(database.observationDao().countBySessionSequence(sessionId, pending.sequenceNumber) == 1) {
-                        "Pending observation collided with missing evidence row: $sessionId/${pending.sequenceNumber}"
+                    val inserted = database.observationDao().insertObservation(pending.toObservationEntity())
+                    if (inserted == -1L) {
+                        check(database.observationDao().countBySessionSequence(sessionId, pending.sequenceNumber) == 1) {
+                            "Pending observation collided with missing evidence row: $sessionId/${pending.sequenceNumber}"
+                        }
                     }
+                    val deleted = database.pendingObservationDao().delete(sessionId, pending.sequenceNumber)
+                    check(deleted == 1) { "Pending observation delete failed: $sessionId/${pending.sequenceNumber}" }
                 }
-                val deleted = database.pendingObservationDao().delete(sessionId, pending.sequenceNumber)
-                check(deleted == 1) { "Pending observation delete failed: $sessionId/${pending.sequenceNumber}" }
-                true
+                batch.size
             }
-            if (!didDrain) break
-            drained++
+            if (count == 0) break
+            drained += count
         }
         if (drained > 0) {
             // Room normally refreshes invalidation at transaction end. Keep this explicit because
