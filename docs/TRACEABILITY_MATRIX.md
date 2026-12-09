@@ -18,6 +18,17 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | Resilience and location publication | resilience/ package | ResilienceRuntimeTest, ResilienceFreshnessTest, ResilientLocationContractTest, SnapshotPublishGateTest | [Capability status](STATUS_AND_LIMITATIONS.md) |
 | Export and report integrity | `export/ExportEngine.kt`, `export/GnssCorrelationSpool.kt`, `export/GnssDomainSnapshotJsonWriter.kt` | `ExportEngineTest`, `GnssCorrelationEngineTest`, `GnssDomainSnapshotJsonWriterTest`; target-device two-session archive parity/readback | [Bounded export pipeline](EXPORT_PIPELINE.md), [Data contracts](DATA_CONTRACTS.md), [System architecture](architecture/SYSTEM_ARCHITECTURE.md) |
 
+## 1a. Galileo and acquisition validation
+
+| Concern | Implementation | Tests / evidence |
+|---|---|---|
+| GNSS batching and durable drain | GnssBatching.kt, GnssObservationSource.kt, ObservatoryService.kt, PendingObservationDao.kt | GnssBatchingTest, ObservationPersistenceQueueInstrumentedTest, GnssDurableStressInstrumentedTest; two live trials |
+| I/NAV, CRC and CED | GnssNavigationMessageDecoder.kt, GalileoCedAssembler.kt | GnssNavigationMessageDecoderTest, GalileoCedAssemblerTest; handset replay |
+| ECEF and clock | GalileoSatellitePropagator.kt | GalileoSatellitePropagatorTest; public RINEX/SP3 replay |
+| TimeOffset | GpsPseudorangeDeriver.kt | AndroidTimeOffsetContractTest; public nonzero fixture |
+
+[External validation](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
+
 ## 2. Orbit and Neural Lab
 
 | Concern | Implementation source | Representative tests | Documentation |

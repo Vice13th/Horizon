@@ -21,6 +21,13 @@ Read the capability status first, then use the engineering references for implem
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
+## Current Galileo and GNSS validation
+
+- [Galileo decoder, CRC and NavLab](GALILEO_CED_NAVLAB_CHECKPOINT_2026-12-09.md)
+- [Satellite ECEF/clock and GNSS acquisition](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md)
+- [External validation, nonzero timing and device stress](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md)
+- [Reference replay scripts and provenance](../scripts/validation/galileo/README.md)
+
 ## Architecture and domain references
 
 - [Android–ESP32 system architecture](architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md): USB Host transport, UART framing, messages and firmware behavior.

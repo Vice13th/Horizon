@@ -220,3 +220,7 @@ Current source evidence does not establish production signing, full raw-GNSS-to-
 - [Android USB Host guide](https://developer.android.com/develop/connectivity/usb/host) — enumeration, user permission, connection lifecycle and detach handling.
 - [Room database migrations](https://developer.android.com/training/data-storage/room/migrating-db-versions) — explicit versioned migrations and migration testing.
 - [Room testing](https://developer.android.com/training/data-storage/room/testing-db) — database tests and MigrationTestHelper.
+
+## NavLab validation workflow
+
+Build the primary debug target with -PhorizonNavLab=true, verify package and SHA-256, install only on an authorized idle device. Keep reference inputs outside Git and verify pinned hashes; [replay procedure](../scripts/validation/galileo/README.md). Keep profiling experiment separate from production acquisition code. [Build validation](BUILD_AND_VALIDATION.md).

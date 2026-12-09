@@ -34,7 +34,9 @@ jobs:
       - name: Test canonical app and core modules
         run: |
           chmod +x gradlew
-          ./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
+          ./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon
+      - name: Lint canonical app
+        run: ./gradlew :app:lintPrimaryDebug --no-daemon
       - name: Assemble canonical Horizon Observatory APK
         run: ./gradlew :app:assemblePrimaryDebug --no-daemon
       - name: Capture canonical APK provenance
@@ -72,4 +74,44 @@ jobs:
             build/quality/app-primary-debug.apk.sha256
             build/quality/app-primary-debug.provenance.txt
           if-no-files-found: error
+          retention-days: 14
+      - name: Assemble isolated NavLab and instrumentation APKs
+        run: ./gradlew :app:assemblePrimaryDebug :app:assemblePrimaryDebugAndroidTest -PhorizonNavLab=true --no-daemon
+      - name: Verify isolated package and capture provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/primary/debug/app-primary-debug.apk
+          test_apk=app/build/outputs/apk/androidTest/primary/debug/app-primary-debug-androidTest.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p build/navlab
+          cp "$apk" build/navlab/horizon-navlab-debug.apk
+          cp "$test_apk" build/navlab/horizon-navlab-instrumentation.apk
+          "$aapt" dump badging "$apk" > build/navlab/package.txt
+          grep -F "package: name='horizon.observatory.v2.debug.navlab'" build/navlab/package.txt
+          "$aapt" dump badging "$test_apk" > build/navlab/test-package.txt
+          grep -F "package: name='horizon.observatory.v2.debug.navlab.test'" build/navlab/test-package.txt
+          "$apksigner" verify --verbose --print-certs "$apk" > build/navlab/signature.txt
+          printf 'build_commit_sha=%s\n' "$GITHUB_SHA" > build/navlab/source.txt
+          (cd build/navlab && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Upload NavLab debug and test artifacts (not device tested by CI)
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-navlab-debug-${{ github.sha }}
+          path: build/navlab/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload JVM and lint evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-verification-${{ github.sha }}
+          path: |
+            app/build/test-results/testPrimaryDebugUnitTest/
+            orbitcore-bridge/build/test-results/
+            neural-lab/build/test-results/
+            neural-lab-contracts/build/test-results/test/
+            app/build/reports/lint-results-primaryDebug.xml
+          if-no-files-found: warn
           retention-days: 14

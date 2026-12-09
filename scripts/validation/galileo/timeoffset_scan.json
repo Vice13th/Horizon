@@ -1,0 +1,65 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/DfAC/AndroidGNSS/master/sampleData/s8_01.txt",
+    "sha256": "ef649b1208e7a1f67dd9b7033f940c782d0aece155c66cd9426dbefc345ed986",
+    "finite": 6979,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  },
+  {
+    "url": "https://raw.githubusercontent.com/DfAC/AndroidGNSS/master/sampleData/workshop_trials01.txt",
+    "sha256": "d2b419924352bd5df33c51259297133b1572b9ea8a7657b39e69d27b114a7226",
+    "finite": 3477,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  },
+  {
+    "url": "https://raw.githubusercontent.com/google/gps-measurement-tools/master/opensource/demoFiles/pseudoranges_log_2016_06_30_21_26_07.txt",
+    "sha256": "358154f16208b70855b9969613bdd12bb26cb26699c3b88b0642247cded8e0b8",
+    "finite": 1379,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  },
+  {
+    "url": "https://raw.githubusercontent.com/google/gps-measurement-tools/master/opensource/demoFiles/pseudoranges_log_2016_08_22_14_45_50.txt",
+    "sha256": "6ea0654a8ce54750ca29fbbe9d6aaf4a15d5c27391c48fb77402e3ec63048f6f",
+    "finite": 5041,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  },
+  {
+    "url": "https://raw.githubusercontent.com/google/gps-measurement-tools/master/gnss_analysis_with_skills/10_epoch_test.txt",
+    "sha256": "e09c3f538e8eb985d8fdca2629ef2f0f09e65b170bb4b450867eb19361289b5a",
+    "finite": 382,
+    "nonzero": 382,
+    "positive": 382,
+    "negative": 0,
+    "max_abs_ns": 3000.255615234375
+  },
+  {
+    "url": "https://raw.githubusercontent.com/YangRiverJiang/gedvm_dataset/main/data/raw/drive01_gp51.zip",
+    "sha256": "e6a1873ca4638700b01a9d511622b5e02a4ab95a2f06d4da74beb127c09e318e",
+    "finite": 191821,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  },
+  {
+    "url": "https://raw.githubusercontent.com/YangRiverJiang/gedvm_dataset/main/data/raw/drive03_gp7p4.zip",
+    "sha256": "132431a04be909d2dbcc9981ce57cae6eab98d981d7fafdb83cf8d75ca598966",
+    "finite": 113931,
+    "nonzero": 0,
+    "positive": 0,
+    "negative": 0,
+    "max_abs_ns": 0.0
+  }
+]

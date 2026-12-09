@@ -1,0 +1,63 @@
+{
+  "input_sha256": {
+    "broadcast.rnx.gz": "366310601578c2fa58e79a3732d07c39298f63405da1f6b1e00a65ca65fb7405",
+    "precise.sp3": "ef0140b7569fb490e20faef5673a72153cd3d34d60e788974d3428feec2c5eb2"
+  },
+  "selected": 4616,
+  "satellites": 24,
+  "epochs": 288,
+  "position_uncorrected_m": {
+    "n": 4616,
+    "median": 0.8588917511940957,
+    "p95": 1.11570755820391,
+    "max": 15.077449673104752,
+    "rms": 1.0172067336162192
+  },
+  "clock_absolute_ns": {
+    "n": 4616,
+    "median": 2.0421244968475696,
+    "p95": 3.8151894601445164,
+    "max": 4.8459742988447125,
+    "rms": 2.339921374275344
+  },
+  "clock_epoch_median_removed_ns": {
+    "n": 4616,
+    "median": 0.6538514978701265,
+    "p95": 2.082307995642158,
+    "max": 2.789209219193839,
+    "rms": 1.0057628626511042
+  },
+  "worst_position_samples": [
+    {
+      "gps_week_seconds": 529500.0,
+      "svid": 10,
+      "position_m": 15.077449673104752,
+      "clock_ns": -1.0199813298659988
+    },
+    {
+      "gps_week_seconds": 529800.0,
+      "svid": 10,
+      "position_m": 13.451921378748487,
+      "clock_ns": -1.01297961837242
+    },
+    {
+      "gps_week_seconds": 520200.0,
+      "svid": 21,
+      "position_m": 11.822158372338714,
+      "clock_ns": -1.5302883866769728
+    },
+    {
+      "gps_week_seconds": 520500.0,
+      "svid": 21,
+      "position_m": 10.798023682159009,
+      "clock_ns": -1.4870019765219136
+    },
+    {
+      "gps_week_seconds": 520800.0,
+      "svid": 21,
+      "position_m": 9.828832769815053,
+      "clock_ns": -1.474088034145518
+    }
+  ],
+  "limitations": "No APC/CoM or BGD conversion; clock epoch median removal is descriptive, not absolute accuracy; historical RINEX not handset decoder replay; SP3 mirror not independently authenticated."
+}

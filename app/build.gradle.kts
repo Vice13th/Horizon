@@ -34,7 +34,9 @@ android {
     composeOptions { kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get() }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = if (providers.gradleProperty("horizonNavLab").orNull == "true") ".debug.navlab" else ".debug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

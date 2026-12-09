@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-09 - Galileo / GNSS NavLab engineering checkpoint
+
+- Retain cancelled or timed-out collectors in shutdown accounting.
+- Decode Galileo nominal I/NAV, CRC-24Q and typed CED words 1-4; compute reference-epoch ECEF/clock diagnostics.
+- Bound GNSS callback capacity to 512 and batch durable persistence (16 rows, 8 ms target); Room schema remains 7.
+- Two A07 live sessions: 1,142/1,142 GNSS rows persisted; controlled device stress: 1,600/1,600 raw rows plus 800 competing rows, zero rejected/pending.
+- Public historical RINEX/SP3 comparison: 4,616 states; public nonzero TimeOffset arithmetic regression: 117 GPS rows. No fully aligned SISRE or physical timing calibration claim.
+- App JVM 748 total, 745 passed, 3 skipped; prior Room 7/7 and new stress 1/1 on A07. [Evidence](docs/GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
+- Side-by-side debug NavLab, versionName 2.0.0-alpha.2/versionCode 3. No live PVT, production signing or firmware change.
+
 ## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2
 
 - Integrated the verified TSK-039 bounded GNSS export path: 256-row keyset ingestion, private per-export SQLite spool, indexed correlation queries, cancellation-aware reads and streamed domain JSON/CSV output.

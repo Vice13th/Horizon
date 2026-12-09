@@ -118,6 +118,9 @@ import horizon.observatory.analysis.fusion.FusionPrimaryProcessingEnvelope
 import horizon.observatory.analysis.fusion.FusionReceiverFix
 import horizon.observatory.analysis.fusion.FusionSnapshotDisplayPolicy
 import horizon.observatory.analysis.fusion.FusionAnalysisBundleExporter
+import horizon.observatory.analysis.gnss.GnssNavigationMessageDecoder
+import horizon.observatory.analysis.gnss.NavigationMessageInspection
+import horizon.observatory.analysis.gnss.NavigationWordResult
 import horizon.observatory.export.SessionExportEligibilityPolicy
 import horizon.observatory.ui.fusion.FusionLabScreen
 import horizon.observatory.ui.navigation.AppNavigationState
@@ -2530,6 +2533,7 @@ private fun GnssScreen(
         item { SatelliteEvidenceMatrix(domain.latestSatelliteEvidence, isLive, obs.size) }
         item { AntennaEvidencePanel(domain) }
         item { NavigationMessagePanel(count = analysis.navigationMessageCount, latest = navigationMessages.lastOrNull()) }
+        item { GalileoCedPanel(obs.filter { it.type == "GNSS_NAVIGATION_MESSAGE" }) }
         item { MetricCard("Raw measurements", analysis.gnssRawCount.toString(), if (rawRows.isEmpty()) "NOT OBSERVED IN THIS SESSION" else "MEASURED — RAW EVIDENCE PRESERVED") }
         if (rawRows.isEmpty()) {
             item {
@@ -3216,6 +3220,44 @@ private fun constellationLabel(type: Int): String = when (type) {
 }
 
 @Composable
+private fun GalileoCedPanel(rows: List<ObservationEntity>) {
+    var summary by remember(rows) {
+        mutableStateOf<Pair<horizon.observatory.analysis.gnss.GalileoCedSummary,
+            List<Triple<Int, Int, horizon.observatory.analysis.gnss.GalileoSatelliteState>>>?>(null)
+    }
+    LaunchedEffect(rows) {
+        summary = withContext(Dispatchers.Default) {
+            val result = horizon.observatory.analysis.gnss.GalileoCedAssembler.screen(rows.map {
+                horizon.observatory.analysis.gnss.GalileoCedRecord(it.sessionId, it.monotonicTimestampNs, it.rawPayloadJson)
+            })
+            val states = result.candidates.mapNotNull { c ->
+                horizon.observatory.analysis.gnss.GalileoSatellitePropagator.propagate(c, c.w1.toeSeconds.toDouble())
+                    ?.let { Triple(c.svid, c.w1.toeSeconds, it) }
+            }
+            result to states
+        }
+    }
+    Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("GALILEO CED DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
+            val result = summary?.first
+            if (result == null) Text("Analyzing bounded observation window")
+            else {
+                Text("CRC-24Q: ${result.crcMatches} match / ${result.crcMismatches} mismatch")
+                Text("Historical CED candidates: ${result.candidates.size}; conflicts: ${result.conflicts}; rows: ${result.rows}")
+                val states = summary?.second.orEmpty()
+                Text("Reference-epoch ECEF/clock states: ${states.size} (not live position)")
+                states.lastOrNull()?.let { (svid, toe, state) ->
+                    Text("E$svid at toe=$toe s: X=${"%.3f".format(java.util.Locale.US, state.xMeters/1000)} Y=${"%.3f".format(java.util.Locale.US, state.yMeters/1000)} Z=${"%.3f".format(java.util.Locale.US, state.zMeters/1000)} km")
+                    Text("Clock bias incl. relativity: ${"%.6f".format(java.util.Locale.US, state.clockBiasSeconds*1e6)} us; BGD excluded")
+                }
+                Text("120 s collection policy; no health, authenticity or PVT claim.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
 private fun NavigationMessagePanel(count: Int, latest: ObservationEntity?) {
     Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3224,9 +3266,46 @@ private fun NavigationMessagePanel(count: Int, latest: ObservationEntity?) {
             if (latest == null) {
                 Text("NOT OBSERVED IN THIS SESSION", style = MaterialTheme.typography.bodySmall)
             } else {
-                val json = runCatching { JSONObject(latest.rawPayloadJson) }.getOrNull()
-                Text("SVID ${json?.optInt("svid", -1)} · type ${json?.optInt("type", -1)} · status ${json?.optInt("status", -1)}", style = MaterialTheme.typography.bodySmall)
-                Text("messageId=${json?.optInt("messageId", -1)} submessageId=${json?.optInt("submessageId", -1)} length=${json?.optInt("dataLength", -1)} bytes", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                val payload = latest.rawPayloadJson
+                var inspection by remember(payload) { mutableStateOf<NavigationMessageInspection?>(null) }
+                LaunchedEffect(payload) {
+                    inspection = withContext(Dispatchers.Default) { GnssNavigationMessageDecoder.inspect(payload) }
+                }
+                val message = inspection
+                if (message == null) {
+                    Text("Reading navigation message", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val format = message.format?.label ?: "Unmapped format"
+                    val length = message.recordedLength?.let { "$it bytes" } ?: "UNAVAILABLE"
+                    Text(
+                        "$format · SVID ${message.svid ?: "UNAVAILABLE"} · type ${message.androidType ?: "UNAVAILABLE"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "${message.parity.label} · status ${message.rawReceiverStatus ?: "UNAVAILABLE"}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        "messageId=${message.messageId ?: "UNAVAILABLE"} submessageId=${message.submessageId ?: "UNAVAILABLE"} length=$length",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    when (val word = message.word) {
+                        is NavigationWordResult.Unavailable ->
+                            Text(word.reason.label, style = MaterialTheme.typography.bodySmall)
+                        is NavigationWordResult.GalileoNominalWord -> {
+                            Text("I/NAV nominal word ${word.wordType}", style = MaterialTheme.typography.bodySmall)
+                            word.iodNav?.let { Text("IODnav $it", style = MaterialTheme.typography.labelSmall) }
+                            word.gst?.let {
+                                val week = it.weekNumberModulo4096?.let { value -> " · week (12-bit) $value" }.orEmpty()
+                                Text("GST TOW ${it.timeOfWeekSeconds} s$week", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (word.gst == null && word.wordType in 5..6) {
+                                Text("GST time unavailable", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
                 Text("Raw navigation payload is preserved in the observation record.", style = MaterialTheme.typography.labelSmall)
             }
         }

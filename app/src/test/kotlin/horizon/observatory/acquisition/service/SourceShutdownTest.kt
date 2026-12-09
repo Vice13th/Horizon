@@ -1,6 +1,8 @@
 package horizon.observatory.acquisition.service
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -46,6 +48,39 @@ class SourceShutdownTest {
     }
 
     @Test
+    fun collectorCancelledWhileJoiningDoesNotReportSuccessfulDrain() = runBlocking {
+        val collector = launch { awaitCancellation() }
+        launch { collector.cancel() }
+
+        assertTrue(collector.isActive)
+        assertFalse(joinSourceJobGracefully(collector, ShutdownDeadline.after(2_000)))
+        assertTrue(collector.isCompleted)
+        assertTrue(collector.isCancelled)
+    }
+
+    @Test
+    fun radioStopRemovesDrainedCollectorAndRetainsTimedOutCollectorForSessionStop() = runBlocking {
+        val drained = Job().apply { complete() }
+        val release = CompletableDeferred<Unit>()
+        val blocked = launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { release.await() }
+        }
+        val sourceJobs = mutableListOf(drained, blocked)
+
+        try {
+            assertTrue(sourceJobs.drainAndRemoveSourceJob(drained, 100))
+            assertFalse(sourceJobs.drainAndRemoveSourceJob(blocked, 10))
+            assertEquals(listOf(blocked), sourceJobs)
+            assertFalse(blocked.isCompleted)
+        } finally {
+            release.complete(Unit)
+            blocked.join()
+        }
+
+        assertFalse(joinSourceJobGracefully(sourceJobs.single(), ShutdownDeadline.after(100)))
+    }
+
+    @Test
     fun nonCancellableWriterCannotMakeShutdownJoinExceedDeadline() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -67,6 +102,36 @@ class SourceShutdownTest {
 
         assertEquals("shutdown join must return incomplete before the safety bound", false, completedWithinBound)
         assertTrue("writer remains in its non-cancellable persistence section", writerStillIncomplete)
+    }
+
+    @Test
+    fun cancellingWriterIsNotMistakenForCompletedCollector() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val writer = launch {
+            withContext(NonCancellable) {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        writer.cancel()
+        try {
+            assertFalse(writer.isActive)
+            assertFalse(writer.isCompleted)
+            assertFalse(joinSourceJobGracefully(writer, ShutdownDeadline.after(10)))
+        } finally {
+            release.complete(Unit)
+            writer.join()
+        }
+    }
+
+    @Test
+    fun alreadyCancelledCollectorDoesNotReportSuccessfulDrain() = runBlocking {
+        val collector = launch { awaitCancellation() }
+        collector.cancel()
+        collector.join()
+        assertFalse(joinSourceJobGracefully(collector, ShutdownDeadline.after(100)))
     }
 
     @Test

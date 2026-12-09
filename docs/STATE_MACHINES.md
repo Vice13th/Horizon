@@ -171,3 +171,7 @@ Successful compile or source-level protocol tests are not physical acceptance.
 
 - [Android USB Host guide](https://developer.android.com/develop/connectivity/usb/host).
 - [Room migration guide](https://developer.android.com/training/data-storage/room/migrating-db-versions).
+
+## GNSS callback shutdown and batching (2026-12-09)
+
+Close the source before joining the collector; cancellation or timeout is not successful drain. Keep timed-out radio jobs tracked until termination. GNSS groups at most 16 rows from a bounded 512-row channel; flush tail on normal close. The writer gate preserves per-row durable enqueue and Room drains bounded transactions. [Acquisition checkpoint](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md).

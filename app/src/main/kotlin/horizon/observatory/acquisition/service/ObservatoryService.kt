@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import horizon.observatory.HorizonApplication
 import horizon.observatory.acquisition.cellular.CellInfoSource
+import horizon.observatory.acquisition.gnss.collectGnssBatches
 import horizon.observatory.acquisition.gnss.GnssObservationSource
 import horizon.observatory.acquisition.gnss.GnssPipelineStageAccounting
 import horizon.observatory.acquisition.gnss.LocationFixSource
@@ -71,6 +72,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -101,17 +103,16 @@ class ObservatoryService : Service() {
     @Volatile private var sessionInitializedForObservations: Boolean = false
     private val pendingAssistanceLock = Any()
     private var pendingAssistanceCommandDetails: JSONObject? = null
-    private var sourceJobs = mutableListOf<Job>()
+    private val sourceJobs = CopyOnWriteArrayList<Job>()
     private var healthJob: Job? = null
     /** Serializes sequence allocation with the HORIZON ingress timestamp. */
     private val ingressMutex = Mutex()
-    /** Prevents recovery, session creation, and STOP from racing each other. */
+    /** Serializes session creation, radio scan commands, and session STOP. */
     private val sessionLifecycleMutex = Mutex()
     private val sessionRecoveryReady = CompletableDeferred<Unit>()
     private val sessionRecoverySucceeded = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
     private val stopInProgress = AtomicBoolean(false)
-    private val radioScanMutex = Mutex()
     /** Closes the window between "start requested" and `currentSessionId` being assigned on the IO thread. */
     private val startRequested = AtomicBoolean(false)
     private var lastObservedRejection: String? = null
@@ -345,16 +346,17 @@ class ObservatoryService : Service() {
      */
     private fun startRadioScans() {
         serviceScope.launch {
-            radioScanMutex.withLock {
+            sessionLifecycleMutex.withLock {
+                if (stopRequested.get() || stopInProgress.get()) return@withLock
                 val sessionId = currentSessionId
                 if (sessionId == null || repository.getSession(sessionId)?.lifecycleState != SessionLifecycleState.RECORDING.name) {
                     Log.w(SERVICE_TAG, "Ignoring radio scan request without an active recording session")
                     return@withLock
                 }
-                if (wifiScanJob?.isActive != true) {
+                if (wifiScanJob?.isCompleted != false) {
                     wifiScanJob = launchSource(sessionId, wifiScanSource, startImmediately = true).also { sourceJobs += it }
                 }
-                if (bleScanJob?.isActive != true) {
+                if (bleScanJob?.isCompleted != false) {
                     bleScanJob = launchSource(sessionId, bleScanSource, startImmediately = true).also { sourceJobs += it }
                 }
             }
@@ -363,15 +365,14 @@ class ObservatoryService : Service() {
 
     private fun stopRadioScans() {
         serviceScope.launch {
-            radioScanMutex.withLock {
+            sessionLifecycleMutex.withLock {
                 wifiScanSource.stop()
                 bleScanSource.stop()
                 listOfNotNull(wifiScanJob, bleScanJob).forEach { job ->
-                    joinSourceJobGracefully(job, SOURCE_STOP_TIMEOUT_MS)
-                    sourceJobs.remove(job)
+                    if (!sourceJobs.drainAndRemoveSourceJob(job, SOURCE_STOP_TIMEOUT_MS)) {
+                        Log.w(SERVICE_TAG, "Radio collector did not drain session=" + currentSessionId)
+                    }
                 }
-                wifiScanJob = null
-                bleScanJob = null
             }
         }
     }
@@ -473,43 +474,51 @@ class ObservatoryService : Service() {
         )
         try {
             source.start()
-            source.observationFlow.collect { observation ->
-                // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
-                gnssAccounting.recordCollectorReceipt(observation.type)
-                sensorAccounting.recordCollectorReceipt(observation.type)
+            suspend fun persistBatch(observations: List<RawObservation>) {
+                observations.forEach { observation ->
+                    // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
+                    gnssAccounting.recordCollectorReceipt(observation.type)
+                    sensorAccounting.recordCollectorReceipt(observation.type)
+                }
                 val admitted = ProcessSessionWriterGate.instance.withWriter(sessionId) {
                     ingressMutex.withLock {
                         if (currentSessionId != sessionId) return@withLock
-                        val seq = sequencer?.nextSequenceNumber() ?: return@withLock
-                        val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
-                        val stamped = observation.copy(
-                            sequenceNumber = seq,
-                            ingestionMonotonicTimestampNs = ingressNs
-                        )
-                        val resilienceUpdate = resilienceRuntime?.accept(stamped)
-                        if (stamped.type == ObservationType.GNSS_FIX) {
-                            publishObservedGnssFix(stamped)
-                        }
-                        ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
-                        // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
-                        withContext(NonCancellable) {
-                            gnssAccounting.enqueueDurably(stamped.type) {
-                                sensorAccounting.enqueueDurably(stamped.type) {
-                                    observationQueue.enqueue(sessionId, stamped)
+                        val published = mutableListOf<RawObservation>()
+                        for (observation in observations) {
+                            val seq = sequencer?.nextSequenceNumber() ?: return@withLock
+                            val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
+                            val stamped = observation.copy(
+                                sequenceNumber = seq,
+                                ingestionMonotonicTimestampNs = ingressNs
+                            )
+                            val resilienceUpdate = resilienceRuntime?.accept(stamped)
+                            if (stamped.type == ObservationType.GNSS_FIX) {
+                                publishObservedGnssFix(stamped)
+                            }
+                            ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
+                            // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
+                            withContext(NonCancellable) {
+                                gnssAccounting.enqueueDurably(stamped.type) {
+                                    sensorAccounting.enqueueDurably(stamped.type) {
+                                        observationQueue.enqueue(sessionId, stamped)
+                                    }
+                                }
+                                if (resilienceUpdate != null) {
+                                    persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
                                 }
                             }
-                            if (resilienceUpdate != null) {
-                                persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
-                            }
+                            published.add(stamped)
                         }
                         observationQueue.drain(sessionId)
-                        liveObservationBus.publish(sessionId, stamped.toObservationEntity(sessionId))
+                        published.forEach { liveObservationBus.publish(sessionId, it.toObservationEntity(sessionId)) }
                     }
                 }
                 if (!admitted && currentSessionId == sessionId) {
                     Log.w(SERVICE_TAG, "Writer ingress rejected observation for session=" + sessionId)
                 }
             }
+            if (source === gnssRawSource) source.observationFlow.collectGnssBatches { persistBatch(it) }
+            else source.observationFlow.collect { persistBatch(listOf(it)) }
         } catch (ce: CancellationException) {
             throw ce
         } catch (failure: Throwable) {
@@ -551,18 +560,8 @@ class ObservatoryService : Service() {
 
                             ContinuityStatusHub.report(ContinuityServiceStatus.STOPPING)
                             healthJob?.cancel()
-                            radioScanMutex.withLock {
-                                wifiScanSource.stop()
-                                bleScanSource.stop()
-                                listOfNotNull(wifiScanJob, bleScanJob).forEach { job ->
-                                    if (!joinSourceJobGracefully(job, deadline)) {
-                                        Log.w(SERVICE_TAG, "Radio source did not stop before session deadline session=" + sessionId)
-                                    }
-                                }
-                                wifiScanJob = null
-                                bleScanJob = null
-                            }
-
+                            wifiScanSource.stop()
+                            bleScanSource.stop()
                             listOf(gnssRawSource, gnssFixSource, cellularSource, sensorSource).forEach { it.stop() }
                             var sourceShutdownComplete = true
                             sourceJobs.toList().forEach { job ->

@@ -149,6 +149,40 @@ class ObservationPersistenceQueueInstrumentedTest {
         }
     }
 
+    @Test
+    fun drain_crosses_batch_boundary_and_preserves_session_isolation() = runBlocking {
+        val sid = createSession()
+        val other = createSession("other-session")
+        val queue = RoomObservationPersistenceQueue(db)
+        for (i in 33L downTo 1L) queue.enqueue(sid, observation(i))
+        queue.enqueue(other, observation(1))
+        assertEquals(33, queue.drain(sid))
+        assertEquals((1L..33L).toList(), db.observationDao().getObservationsSnapshot(sid).map { it.sequenceNumber })
+        assertEquals(0, queue.pendingCount(sid))
+        assertEquals(1, queue.pendingCount(other))
+        assertEquals(0, db.observationDao().countForSession(other))
+    }
+
+    @Test
+    fun failure_inside_batch_rolls_back_all_rows_in_that_batch() = runBlocking {
+        val sid = createSession()
+        val queue = RoomObservationPersistenceQueue(db)
+        for (i in 1L..20L) queue.enqueue(sid, observation(i))
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_batch_delete BEFORE DELETE ON pending_observations " +
+                "WHEN OLD.sequenceNumber = 18 BEGIN SELECT RAISE(ABORT, 'injected batch failure'); END"
+        )
+        var failed = false
+        try { queue.drain(sid) } catch (expected: RuntimeException) { failed = true }
+        assertTrue(failed)
+        assertEquals((1L..16L).toList(), db.observationDao().getObservationsSnapshot(sid).map { it.sequenceNumber })
+        assertEquals(4, queue.pendingCount(sid))
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_batch_delete")
+        assertEquals(4, queue.drain(sid))
+        assertEquals((1L..20L).toList(), db.observationDao().getObservationsSnapshot(sid).map { it.sequenceNumber })
+        assertEquals(0, queue.pendingCount(sid))
+    }
+
     private suspend fun createSession(sessionId: String = "queue-test-session"): String {
         db.sessionDao().insertSession(session(sessionId))
         return sessionId

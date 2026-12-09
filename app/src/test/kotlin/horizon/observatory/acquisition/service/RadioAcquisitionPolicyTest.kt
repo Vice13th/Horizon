@@ -28,12 +28,20 @@ class RadioAcquisitionPolicyTest {
             .substringBefore("private fun stopRadioScans()")
         assertTrue(startRadio.contains("currentSessionId"))
         assertTrue(startRadio.contains("SessionLifecycleState.RECORDING.name"))
+        assertTrue(startRadio.contains("if (stopRequested.get() || stopInProgress.get()) return@withLock"))
+        assertTrue(startRadio.contains("wifiScanJob?.isCompleted != false"))
+        assertTrue(startRadio.contains("bleScanJob?.isCompleted != false"))
         val stopRadio = text.substringAfter("private fun stopRadioScans()")
             .substringBefore("private fun startObserving()")
         assertTrue(stopRadio.contains("wifiScanSource.stop()"))
         assertTrue(stopRadio.contains("bleScanSource.stop()"))
-        assertTrue(stopRadio.contains("joinSourceJobGracefully"))
-        assertTrue(stopRadio.contains("sourceJobs.remove(job)"))
+        assertTrue(stopRadio.contains("sourceJobs.drainAndRemoveSourceJob(job, SOURCE_STOP_TIMEOUT_MS)"))
+
+        val sessionStop = text.substringAfter("private fun stopObserving()")
+            .substringBefore("private fun publishObservedGnssFix(")
+        assertTrue(sessionStop.contains("sourceJobs.toList().forEach"))
+        assertTrue(sessionStop.contains("if (!joinSourceJobGracefully(job, deadline)) sourceShutdownComplete = false"))
+        assertTrue(sessionStop.contains("sourceShutdownComplete = sourceShutdownComplete"))
     }
 
     @Test
