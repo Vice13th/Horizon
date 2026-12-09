@@ -43,7 +43,7 @@ internal class ShutdownDeadline private constructor(
  * and must not finalize until its session writer gate reports quiescence.
  */
 internal suspend fun joinSourceJobGracefully(job: Job, deadline: ShutdownDeadline): Boolean {
-    if (!job.isActive) return true
+    if (job.isCompleted) return !job.isCancelled
     val remainingMs = deadline.remainingMillis()
     if (remainingMs <= 0L) {
         job.cancel()
@@ -51,7 +51,7 @@ internal suspend fun joinSourceJobGracefully(job: Job, deadline: ShutdownDeadlin
     }
     val completed = withTimeoutOrNull(remainingMs) {
         job.join()
-        true
+        !job.isCancelled
     } ?: false
     if (!completed) job.cancel()
     return completed
@@ -60,3 +60,10 @@ internal suspend fun joinSourceJobGracefully(job: Job, deadline: ShutdownDeadlin
 /** Compatibility overload for independent source-stop operations. Session STOP uses one shared deadline. */
 internal suspend fun joinSourceJobGracefully(job: Job, timeoutMs: Long): Boolean =
     joinSourceJobGracefully(job, ShutdownDeadline.after(timeoutMs))
+
+/** Retains an incompletely drained collector so session STOP can account for it. */
+internal suspend fun MutableCollection<Job>.drainAndRemoveSourceJob(job: Job, timeoutMs: Long): Boolean {
+    if (!joinSourceJobGracefully(job, timeoutMs)) return false
+    remove(job)
+    return true
+}

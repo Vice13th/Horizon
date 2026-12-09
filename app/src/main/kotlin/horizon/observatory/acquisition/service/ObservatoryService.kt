@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -101,17 +102,16 @@ class ObservatoryService : Service() {
     @Volatile private var sessionInitializedForObservations: Boolean = false
     private val pendingAssistanceLock = Any()
     private var pendingAssistanceCommandDetails: JSONObject? = null
-    private var sourceJobs = mutableListOf<Job>()
+    private val sourceJobs = CopyOnWriteArrayList<Job>()
     private var healthJob: Job? = null
     /** Serializes sequence allocation with the HORIZON ingress timestamp. */
     private val ingressMutex = Mutex()
-    /** Prevents recovery, session creation, and STOP from racing each other. */
+    /** Serializes session creation, radio scan commands, and session STOP. */
     private val sessionLifecycleMutex = Mutex()
     private val sessionRecoveryReady = CompletableDeferred<Unit>()
     private val sessionRecoverySucceeded = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
     private val stopInProgress = AtomicBoolean(false)
-    private val radioScanMutex = Mutex()
     /** Closes the window between "start requested" and `currentSessionId` being assigned on the IO thread. */
     private val startRequested = AtomicBoolean(false)
     private var lastObservedRejection: String? = null
@@ -345,16 +345,17 @@ class ObservatoryService : Service() {
      */
     private fun startRadioScans() {
         serviceScope.launch {
-            radioScanMutex.withLock {
+            sessionLifecycleMutex.withLock {
+                if (stopRequested.get() || stopInProgress.get()) return@withLock
                 val sessionId = currentSessionId
                 if (sessionId == null || repository.getSession(sessionId)?.lifecycleState != SessionLifecycleState.RECORDING.name) {
                     Log.w(SERVICE_TAG, "Ignoring radio scan request without an active recording session")
                     return@withLock
                 }
-                if (wifiScanJob?.isActive != true) {
+                if (wifiScanJob?.isCompleted != false) {
                     wifiScanJob = launchSource(sessionId, wifiScanSource, startImmediately = true).also { sourceJobs += it }
                 }
-                if (bleScanJob?.isActive != true) {
+                if (bleScanJob?.isCompleted != false) {
                     bleScanJob = launchSource(sessionId, bleScanSource, startImmediately = true).also { sourceJobs += it }
                 }
             }
@@ -363,15 +364,14 @@ class ObservatoryService : Service() {
 
     private fun stopRadioScans() {
         serviceScope.launch {
-            radioScanMutex.withLock {
+            sessionLifecycleMutex.withLock {
                 wifiScanSource.stop()
                 bleScanSource.stop()
                 listOfNotNull(wifiScanJob, bleScanJob).forEach { job ->
-                    joinSourceJobGracefully(job, SOURCE_STOP_TIMEOUT_MS)
-                    sourceJobs.remove(job)
+                    if (!sourceJobs.drainAndRemoveSourceJob(job, SOURCE_STOP_TIMEOUT_MS)) {
+                        Log.w(SERVICE_TAG, "Radio collector did not drain session=" + currentSessionId)
+                    }
                 }
-                wifiScanJob = null
-                bleScanJob = null
             }
         }
     }
@@ -551,18 +551,8 @@ class ObservatoryService : Service() {
 
                             ContinuityStatusHub.report(ContinuityServiceStatus.STOPPING)
                             healthJob?.cancel()
-                            radioScanMutex.withLock {
-                                wifiScanSource.stop()
-                                bleScanSource.stop()
-                                listOfNotNull(wifiScanJob, bleScanJob).forEach { job ->
-                                    if (!joinSourceJobGracefully(job, deadline)) {
-                                        Log.w(SERVICE_TAG, "Radio source did not stop before session deadline session=" + sessionId)
-                                    }
-                                }
-                                wifiScanJob = null
-                                bleScanJob = null
-                            }
-
+                            wifiScanSource.stop()
+                            bleScanSource.stop()
                             listOf(gnssRawSource, gnssFixSource, cellularSource, sensorSource).forEach { it.stop() }
                             var sourceShutdownComplete = true
                             sourceJobs.toList().forEach { job ->
