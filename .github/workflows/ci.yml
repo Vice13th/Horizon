@@ -109,8 +109,8 @@ jobs:
           name: horizon-verification-${{ github.sha }}
           path: |
             app/build/test-results/testPrimaryDebugUnitTest/
-            orbitcore-bridge/build/test-results/testDebugUnitTest/
-            neural-lab/build/test-results/testDebugUnitTest/
+            orbitcore-bridge/build/test-results/
+            neural-lab/build/test-results/
             neural-lab-contracts/build/test-results/test/
             app/build/reports/lint-results-primaryDebug.xml
           if-no-files-found: warn
