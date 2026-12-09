@@ -2533,6 +2533,7 @@ private fun GnssScreen(
         item { SatelliteEvidenceMatrix(domain.latestSatelliteEvidence, isLive, obs.size) }
         item { AntennaEvidencePanel(domain) }
         item { NavigationMessagePanel(count = analysis.navigationMessageCount, latest = navigationMessages.lastOrNull()) }
+        item { GalileoCedPanel(obs.filter { it.type == "GNSS_NAVIGATION_MESSAGE" }) }
         item { MetricCard("Raw measurements", analysis.gnssRawCount.toString(), if (rawRows.isEmpty()) "NOT OBSERVED IN THIS SESSION" else "MEASURED — RAW EVIDENCE PRESERVED") }
         if (rawRows.isEmpty()) {
             item {
@@ -3216,6 +3217,30 @@ private fun constellationLabel(type: Int): String = when (type) {
     6 -> "GAL"
     7 -> "IRNSS"
     else -> "UNMAPPED($type)"
+}
+
+@Composable
+private fun GalileoCedPanel(rows: List<ObservationEntity>) {
+    var summary by remember(rows) { mutableStateOf<horizon.observatory.analysis.gnss.GalileoCedSummary?>(null) }
+    LaunchedEffect(rows) {
+        summary = withContext(Dispatchers.Default) {
+            horizon.observatory.analysis.gnss.GalileoCedAssembler.screen(rows.map {
+                horizon.observatory.analysis.gnss.GalileoCedRecord(it.sessionId, it.monotonicTimestampNs, it.rawPayloadJson)
+            })
+        }
+    }
+    Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("GALILEO CED DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
+            val result = summary
+            if (result == null) Text("Analyzing bounded observation window")
+            else {
+                Text("CRC-24Q: ${result.crcMatches} match / ${result.crcMismatches} mismatch")
+                Text("Historical CED candidates: ${result.candidates.size}; conflicts: ${result.conflicts}; rows: ${result.rows}")
+                Text("120 s collection policy; no health, authenticity or PVT claim.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
 }
 
 @Composable
