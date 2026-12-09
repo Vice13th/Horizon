@@ -118,6 +118,9 @@ import horizon.observatory.analysis.fusion.FusionPrimaryProcessingEnvelope
 import horizon.observatory.analysis.fusion.FusionReceiverFix
 import horizon.observatory.analysis.fusion.FusionSnapshotDisplayPolicy
 import horizon.observatory.analysis.fusion.FusionAnalysisBundleExporter
+import horizon.observatory.analysis.gnss.GnssNavigationMessageDecoder
+import horizon.observatory.analysis.gnss.NavigationMessageInspection
+import horizon.observatory.analysis.gnss.NavigationWordResult
 import horizon.observatory.export.SessionExportEligibilityPolicy
 import horizon.observatory.ui.fusion.FusionLabScreen
 import horizon.observatory.ui.navigation.AppNavigationState
@@ -3224,9 +3227,46 @@ private fun NavigationMessagePanel(count: Int, latest: ObservationEntity?) {
             if (latest == null) {
                 Text("NOT OBSERVED IN THIS SESSION", style = MaterialTheme.typography.bodySmall)
             } else {
-                val json = runCatching { JSONObject(latest.rawPayloadJson) }.getOrNull()
-                Text("SVID ${json?.optInt("svid", -1)} · type ${json?.optInt("type", -1)} · status ${json?.optInt("status", -1)}", style = MaterialTheme.typography.bodySmall)
-                Text("messageId=${json?.optInt("messageId", -1)} submessageId=${json?.optInt("submessageId", -1)} length=${json?.optInt("dataLength", -1)} bytes", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                val payload = latest.rawPayloadJson
+                var inspection by remember(payload) { mutableStateOf<NavigationMessageInspection?>(null) }
+                LaunchedEffect(payload) {
+                    inspection = withContext(Dispatchers.Default) { GnssNavigationMessageDecoder.inspect(payload) }
+                }
+                val message = inspection
+                if (message == null) {
+                    Text("Reading navigation message", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val format = message.format?.label ?: "Unmapped format"
+                    val length = message.recordedLength?.let { "$it bytes" } ?: "UNAVAILABLE"
+                    Text(
+                        "$format · SVID ${message.svid ?: "UNAVAILABLE"} · type ${message.androidType ?: "UNAVAILABLE"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "${message.parity.label} · status ${message.rawReceiverStatus ?: "UNAVAILABLE"}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        "messageId=${message.messageId ?: "UNAVAILABLE"} submessageId=${message.submessageId ?: "UNAVAILABLE"} length=$length",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    when (val word = message.word) {
+                        is NavigationWordResult.Unavailable ->
+                            Text(word.reason.label, style = MaterialTheme.typography.bodySmall)
+                        is NavigationWordResult.GalileoNominalWord -> {
+                            Text("I/NAV nominal word ${word.wordType}", style = MaterialTheme.typography.bodySmall)
+                            word.iodNav?.let { Text("IODnav $it", style = MaterialTheme.typography.labelSmall) }
+                            word.gst?.let {
+                                val week = it.weekNumberModulo4096?.let { value -> " · week (12-bit) $value" }.orEmpty()
+                                Text("GST TOW ${it.timeOfWeekSeconds} s$week", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (word.gst == null && word.wordType in 5..6) {
+                                Text("GST time unavailable", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
                 Text("Raw navigation payload is preserved in the observation record.", style = MaterialTheme.typography.labelSmall)
             }
         }
