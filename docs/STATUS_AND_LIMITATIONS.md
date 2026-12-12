@@ -9,7 +9,7 @@
 | GNSS callback delivery | Bounded batching; two live trials and controlled storage stress passed | 512-row channel; 1,142/1,142 live GNSS rows and 1,600/1,600 controlled raw rows | Universal losslessness or full-service high-load proof; historical upstream loss remains recorded |
 | Galileo I/NAV and CED | Diagnostic implementation | Nominal words, CRC-24Q, typed words 1-4, bounded grouping | Authentication, full constellation coverage or qualified live ephemeris |
 | Galileo ECEF and clock | Numerical and historical external screening | Reference-week propagation; 4,616 RINEX/SP3 comparisons | Fully aligned SISRE, absolute GST, signal-specific BGD or live PVT |
-| GST week resolution | Locally verified isolated component | Integer broadcast week/TOW disambiguation given independently established GST bounds | Trusted live bounds, GGTO, physical timing calibration or live PVT |
+| GST week resolution | Implemented, isolated; synthetic CRC-qualified word-5/word-6 association | Integer week/TOW resolution when caller supplies independent inclusive GST bounds; historical I/NAV association by session/SVID/120 s window/equal TOW | Independent live GST bounds, GGTO, receiver timing uncertainty, real-word replay or live PVT |
 | Android TimeOffset | Software contract verified | Additive API/HAL convention, synthetic and 117 public nonzero GPS rows | Independent physical sign calibration |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
@@ -45,6 +45,7 @@
 6. Complete a matched, high-load full-service/HAL backpressure trial. Historical rejection is upstream of export; newer live and controlled storage trials passed. [Evidence](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
 7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
+9. Establish a real Galileo GST epoch anchor, validate word association against independently decoded captures, quantify receiver timing uncertainty and GGTO, and replay rollover/loss/reordering cases. The 2026-12-13 ADB sample had zero raw measurement rows and repeated empty Android `GnssMeasurements[0]` callbacks; it does not establish a software defect or explain the receiver condition. See the [GST technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
 
 See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 

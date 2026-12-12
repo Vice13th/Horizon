@@ -19,11 +19,14 @@ Read the capability status first, then use the engineering references for implem
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
+| [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) | Staged, evidence-gated roadmap for the five supplied Horizon engineering workstreams |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
 ## Current Galileo and GNSS validation
 
 - [GST week resolution checkpoint](GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md)
+- [GST technical handoff and 2026-12-13 ADB findings](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md)
+- [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md)
 
 - [Galileo decoder, CRC and NavLab](GALILEO_CED_NAVLAB_CHECKPOINT_2026-12-09.md)
 - [Satellite ECEF/clock and GNSS acquisition](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md)

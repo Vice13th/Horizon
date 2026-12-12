@@ -126,6 +126,8 @@ This diagnostic result is not passed to the SPP/WLS solver in the current app ru
 
 - GnssNavigationMessageDecoder.inspect: Android type/SVID/status and nominal Galileo word metadata; receiver parity remains separate from computed CRC.
 - GalileoCedDecoder.inspect: CRC-24Q and typed words 1-4 in SI units; GalileoCedAssembler.screen: bounded historical candidates by session, SVID and full IODnav; conflict invalidates the bucket.
+- GstWeekResolver.resolve: integer-only broadcast WN modulo 4096/TOW resolution using explicit inclusive GST epoch bounds with provenance; returns a reason-coded abstention unless exactly one era is identified.
+- GstNavigationAssembler.screen: bounded historical word-5/word-6 association for CRC-matching, parity-known pages, grouped by session/SVID and a 120-second monotonic window with equal TOW. Synthetic tests only; it does not establish an epoch anchor or supply live PVT.
 - GalileoSatellitePropagator.propagate: explicit GST seconds relative to reference week; GTRF/ECEF meters and satellite clock/relativity seconds; diagnostic age gate, no BGD or signal health/absolute GST qualification. No live WLS wiring.
 - collectGnssBatches: bounded GNSS row groups; the production writer preserves per-row enqueue and drains pending rows in bounded atomic Room batches. [Acquisition checkpoint](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md).
 

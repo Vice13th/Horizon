@@ -135,6 +135,27 @@ Verify package and hash before installation. Debug signer must match an already-
 - no live RF/Wi-Fi/BLE behavior acceptance;
 - no Release-configuration C++ host-test pass; the Debug CMake/CTest configuration passed, while Release currently disables assert-based checks and fails under warnings-as-errors.
 
+## 9. GST handoff source snapshot (2026-12-13)
+
+The final GST handoff source snapshot was validated with the complete JVM module gate, debug APK assembly, and Android lint:
+
+| Check | Result | Interpretation |
+|---|---|---|
+| App JVM unit tests | 756 tests, 0 failures, 0 errors, 3 skipped; 113 suites | Includes GST assembler association regressions |
+| OrbitCore bridge tests | 13 tests, 0 failures/errors/skips; 2 suites | Bridge regression gate |
+| Neural Lab contracts tests | 4 tests, 0 failures/errors/skips; 1 suite | Contract gate |
+| Neural Lab module tests | 15 tests, 0 failures/errors/skips; 1 suite | Parser/UI module gate |
+| Propagation contract | `NO-SOURCE` | Not counted as a passing suite |
+| Combined JVM total | 788 tests, 785 passed, 3 skipped, 0 failures/errors | Module tasks completed successfully |
+| Debug APK assembly | `BUILD SUCCESSFUL` | Debug-only artifact; not production-signed |
+| APK SHA-256 | `E613242D7C88AB60E2147A3B6D1260B457E6C460BCDEF65470AAB162F996CDAF` | Identifies this final-source local debug artifact |
+| Android lint | `BUILD SUCCESSFUL`; 43 warnings, 4 hints, 0 errors | Repository lint report; warnings are not asserted to be introduced by this change |
+| Repository quality | PASS; 499 tracked files, 45 active Markdown files, 0 failures/warnings | Static consistency check |
+| `git diff --check` | PASS | No whitespace errors |
+| ADB device state | No devices attached | No final-source handset install or live GNSS retest |
+
+Gradle emitted the existing 8.11.1 deprecation warning and Android SDK XML v4 compatibility warning. No instrumentation test, release signing, outdoor GNSS test, or surveyed-truth validation was performed. The technical scope and device evidence are detailed in [GST technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
+
 For device acceptance, record the exact phone, Android version, board, USB-UART bridge, permission result, protocol exchange, heartbeat and failure/recovery behavior. Keep the hardware evidence separate from source compilation.
 
 ## Related engineering references

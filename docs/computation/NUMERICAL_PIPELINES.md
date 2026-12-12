@@ -178,7 +178,7 @@ A `SOLVED` result means the supplied mathematical inputs passed the implemented 
 - the solver has covariance/DOP output;
 - the solver has been validated against a live device or independent ground truth.
 
-Galileo nominal I/NAV decoding, typed CED, diagnostic age screening and reference-epoch broadcast satellite clock/ECEF now exist in isolation. Absolute GST, qualified ephemeris health, signal-transmission-time integration, Sagnac/Earth-rotation treatment, BGD, atmospheric models, multi-constellation clock states and full uncertainty propagation remain upstream requirements.
+Galileo nominal I/NAV decoding, typed CED, diagnostic age screening and reference-epoch broadcast satellite clock/ECEF now exist in isolation. The GST week resolver disambiguates the broadcast week modulo 4096 only when supplied inclusive GST epoch bounds identify one era. A historical screening helper can associate CRC-qualified word 5 and word 6 fields by session, SVID, a 120-second monotonic window and equal TOW; it has synthetic tests but has not been validated against real captures. Neither component derives or validates the epoch bounds. Absolute GST anchoring, GST/GPST/UTC conversion and GGTO, receiver timing uncertainty, qualified ephemeris health, signal-transmission-time integration, Sagnac/Earth-rotation treatment, BGD, atmospheric models, multi-constellation clock states and full uncertainty propagation remain upstream requirements. These components are not wired into live WLS/PVT. See the [GST technical handoff](../HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
 
 ## 4. Fusion and robust observation diagnostics
 

@@ -57,6 +57,7 @@ Thumbs.db
 /tmp_compile.txt
 
 # Tool/editor/runtime logs and scratch output
+.firecrawl/
 *_agent_*.log
 *.tmp
 *.bak

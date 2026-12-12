@@ -4,6 +4,15 @@
 
 - Add an isolated, integer-exact Galileo broadcast week resolver with explicit epoch bounds and reason-coded abstention; no live PVT integration.
 - Four new JVM tests pass; 784 combined test receipts, 781 passed, 3 skipped, zero failures/errors (other module receipts up-to-date). [Evidence](docs/GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md).
+- Add CRC-qualified, bounded Galileo I/NAV word 5/word 6 historical GST association; matching is session/SVID/window/TOW constrained and remains outside live PVT.
+
+## 2026-12-13 - GST handoff and device diagnosis
+
+- Document the complete GST branch scope, resolver contract, synthetic CRC-qualified word-5/word-6 association, test/build evidence, GitHub PR state, device observations and remaining scientific/device gates in the [technical handoff](docs/HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
+- Add a staged, evidence-gated [execution plan](docs/HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) for all five supplied Horizon engineering master-prompt workstreams; extracted source document remains local and git-ignored.
+- Final-source module gate: 788 JVM tests (785 passed, 3 skipped), debug assembly and lint successful (43 warnings, 4 hints, 0 errors); final debug APK SHA-256 `E613242D7C88AB60E2147A3B6D1260B457E6C460BCDEF65470AAB162F996CDAF`.
+- ADB showed the app recording with location permission and the location service enabled, but zero GNSS raw rows in the selected window and repeated Android `GnssMeasurements[0]` callbacks. No cause beyond the observed empty measurements is inferred.
+- Installing the debug APK required uninstalling a signature-incompatible prior debug package; that uninstall deleted its local app data. No production release or GNSS acceptance is claimed.
 
 ## 2026-12-09 - Galileo / GNSS NavLab engineering checkpoint
 

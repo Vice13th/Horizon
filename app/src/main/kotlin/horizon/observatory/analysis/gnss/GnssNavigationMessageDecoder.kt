@@ -165,3 +165,114 @@ internal object GnssNavigationMessageDecoder {
     private fun unavailable(reason: NavigationWordUnavailableReason) =
         NavigationWordResult.Unavailable(reason)
 }
+
+internal data class GstNavigationRecord(
+    val sessionId: String,
+    val monotonicNs: Long?,
+    val payload: String
+)
+
+internal data class GstNavigationCandidate(
+    val sessionId: String,
+    val svid: Int,
+    val weekNumberModulo4096: Int,
+    val towSeconds: Int,
+    val firstNs: Long,
+    val lastNs: Long
+)
+
+internal data class GstNavigationSummary(
+    val rows: Int,
+    val crcMatches: Int,
+    val crcMismatches: Int,
+    val conflicts: Int,
+    val candidates: List<GstNavigationCandidate>
+)
+
+/** Qualifies and associates Galileo I/NAV word 5 and word 6 GST timing fields.
+ * This is bounded historical screening, not a live receiver-time or PVT claim.
+ */
+internal object GstNavigationAssembler {
+    const val WINDOW_NS = 120_000_000_000L
+    const val MAX_ROWS = 4096
+
+    private data class Key(val session: String, val svid: Int)
+    private data class Bucket(
+        val start: Long,
+        var last: Long,
+        val word5: MutableSet<Pair<Int, Int>> = mutableSetOf(),
+        val word6Tows: MutableSet<Int> = mutableSetOf()
+    )
+
+    fun screen(records: List<GstNavigationRecord>): GstNavigationSummary {
+        require(records.size <= MAX_ROWS)
+        val buckets = mutableMapOf<Key, Bucket>()
+        val candidates = mutableListOf<GstNavigationCandidate>()
+        var matches = 0
+        var mismatches = 0
+        var conflicts = 0
+
+        fun finish(key: Key, bucket: Bucket) {
+            if (bucket.word5.size != 1) {
+                if (bucket.word5.size > 1) conflicts++
+                return
+            }
+            val (week, tow) = bucket.word5.single()
+            if (bucket.word6Tows.size != 1 || !bucket.word6Tows.contains(tow)) {
+                if (bucket.word6Tows.size > 1) conflicts++
+                return
+            }
+            candidates.add(
+                GstNavigationCandidate(
+                    key.session,
+                    key.svid,
+                    week,
+                    tow,
+                    bucket.start,
+                    bucket.last
+                )
+            )
+        }
+
+        for (record in records.sortedWith(
+            compareBy<GstNavigationRecord> { it.sessionId }.thenBy { it.monotonicNs }
+        )) {
+            val inspection = GnssNavigationMessageDecoder.inspect(record.payload)
+            if (inspection.format != NavigationMessageFormat.GALILEO_INAV ||
+                inspection.parity == NavigationReceiverParity.UNKNOWN
+            ) continue
+
+            val crcInspection = GalileoCedDecoder.inspect(record.payload)
+            when (crcInspection.crc) {
+                GalileoCrc.MATCH -> matches++
+                GalileoCrc.MISMATCH -> {
+                    mismatches++
+                    continue
+                }
+                GalileoCrc.UNAVAILABLE -> continue
+            }
+
+            val nominal = inspection.word as? NavigationWordResult.GalileoNominalWord ?: continue
+            val gst = nominal.gst ?: continue
+            val svid = inspection.svid?.takeIf { it in 1..36 } ?: continue
+            val timestamp = record.monotonicNs?.takeIf { it >= 0 } ?: continue
+            if (record.sessionId.isBlank()) continue
+
+            val key = Key(record.sessionId, svid)
+            val previous = buckets[key]
+            if (previous != null && timestamp - previous.start > WINDOW_NS) {
+                finish(key, previous)
+                buckets.remove(key)
+            }
+            val bucket = buckets.getOrPut(key) { Bucket(timestamp, timestamp) }
+            bucket.last = timestamp
+            when (nominal.wordType) {
+                5 -> gst.weekNumberModulo4096?.let { bucket.word5.add(it to gst.timeOfWeekSeconds) }
+                6 -> bucket.word6Tows.add(gst.timeOfWeekSeconds)
+            }
+        }
+
+        buckets.forEach { (key, bucket) -> finish(key, bucket) }
+        return GstNavigationSummary(records.size, matches, mismatches, conflicts, candidates)
+    }
+}

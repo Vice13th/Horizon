@@ -24,6 +24,7 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 |---|---|---|
 | GNSS batching and durable drain | GnssBatching.kt, GnssObservationSource.kt, ObservatoryService.kt, PendingObservationDao.kt | GnssBatchingTest, ObservationPersistenceQueueInstrumentedTest, GnssDurableStressInstrumentedTest; two live trials |
 | I/NAV, CRC and CED | GnssNavigationMessageDecoder.kt, GalileoCedAssembler.kt | GnssNavigationMessageDecoderTest, GalileoCedAssemblerTest; handset replay |
+| GST week and I/NAV timing association | GstWeekResolver.kt, GnssNavigationMessageDecoder.kt (`GstNavigationAssembler`) | GstWeekResolverTest; GnssNavigationMessageDecoderTest synthetic CRC/page-association tests | [GST checkpoint](GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md), [technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md); independent anchor and real replay open |
 | ECEF and clock | GalileoSatellitePropagator.kt | GalileoSatellitePropagatorTest; public RINEX/SP3 replay |
 | TimeOffset | GpsPseudorangeDeriver.kt | AndroidTimeOffsetContractTest; public nonzero fixture |
 
