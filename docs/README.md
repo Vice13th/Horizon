@@ -23,6 +23,8 @@ Read the capability status first, then use the engineering references for implem
 
 ## Current Galileo and GNSS validation
 
+- [GST week resolution checkpoint](GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md)
+
 - [Galileo decoder, CRC and NavLab](GALILEO_CED_NAVLAB_CHECKPOINT_2026-12-09.md)
 - [Satellite ECEF/clock and GNSS acquisition](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md)
 - [External validation, nonzero timing and device stress](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md)

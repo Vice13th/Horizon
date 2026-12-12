@@ -9,6 +9,7 @@
 | GNSS callback delivery | Bounded batching; two live trials and controlled storage stress passed | 512-row channel; 1,142/1,142 live GNSS rows and 1,600/1,600 controlled raw rows | Universal losslessness or full-service high-load proof; historical upstream loss remains recorded |
 | Galileo I/NAV and CED | Diagnostic implementation | Nominal words, CRC-24Q, typed words 1-4, bounded grouping | Authentication, full constellation coverage or qualified live ephemeris |
 | Galileo ECEF and clock | Numerical and historical external screening | Reference-week propagation; 4,616 RINEX/SP3 comparisons | Fully aligned SISRE, absolute GST, signal-specific BGD or live PVT |
+| GST week resolution | Locally verified isolated component | Integer broadcast week/TOW disambiguation given independently established GST bounds | Trusted live bounds, GGTO, physical timing calibration or live PVT |
 | Android TimeOffset | Software contract verified | Additive API/HAL convention, synthetic and 117 public nonzero GPS rows | Independent physical sign calibration |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |

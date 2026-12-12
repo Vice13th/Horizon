@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 - GST week resolution engineering slice
+
+- Add an isolated, integer-exact Galileo broadcast week resolver with explicit epoch bounds and reason-coded abstention; no live PVT integration.
+- Four new JVM tests pass; 784 combined test receipts, 781 passed, 3 skipped, zero failures/errors (other module receipts up-to-date). [Evidence](docs/GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md).
+
 ## 2026-12-09 - Galileo / GNSS NavLab engineering checkpoint
 
 - Retain cancelled or timed-out collectors in shutdown accounting.
