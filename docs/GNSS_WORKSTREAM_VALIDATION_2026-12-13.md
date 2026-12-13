@@ -49,7 +49,6 @@ Gradle 8.11.1 deprecation and Android SDK XML compatibility warnings were non-fa
 | Device | Samsung SM-A075F / Galaxy A07 |
 | Android | 17 / API 37 |
 | Install | `adb install -r`; no uninstall and no app-data clear |
-| Smoke session | `68eeca77-41be-4dfc-91b6-d3a821e3b0b7` |
 | Session interval | 2026-12-13 04:25:19 to 04:26:06 device-local log/UI time |
 | Session result | Entered `RECORDING`, then finalized as `COMPLETED` |
 | App acquisition health | `gnss=AVAILABLE`, `cellular=AVAILABLE`, `acquisitionRunning=true`; sampled HorizonHealth observation count increased from 2,546 to 2,892 before stop |
