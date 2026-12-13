@@ -16,13 +16,13 @@ Read the capability status first, then use the engineering references for implem
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
 | [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
-| [2026-12-13 GNSS workstream validation](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) | Published source identity, full JVM/build/lint evidence and handset acquisition smoke-test receipt |
+| [2026-12-13 GNSS workstream validation](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) | Published source identity, handset acquisition/Fusion receipts, and latest bounded-topology install evidence |
 | [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
 | [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) | Staged, evidence-gated roadmap for the five supplied Horizon engineering workstreams |
-| [Fusion and Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) | Current implementation receipt, handset/build status and prioritized remaining engineering gates |
+| [Fusion and Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) | Current implementation and APK receipt, handset status, bounded-topology limits, and prioritized remaining engineering gates |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
 ## Current Galileo and GNSS validation

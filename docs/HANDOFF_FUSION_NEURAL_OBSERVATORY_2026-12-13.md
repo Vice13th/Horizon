@@ -2,7 +2,8 @@
 
 **Snapshot date:** 2026-12-13
 **Repository:** `Vice13th/Horizon`
-**Working branch:** `vice13th-horizon-task`
+**Published PR branch:** `feature/gnss-gst-week-resolution`
+**Latest source commit:** `99ce85807356f3b49cf57f7a13101a22a1ff0c64`
 **Application:** `horizon.observatory.v2.debug`, version `2.0.0-alpha.2` (versionCode 3)
 
 ## Scope and implementation status
@@ -14,6 +15,7 @@ This work keeps Horizon usable as a standalone Android observatory; no external 
 - Added the stable `horizon-fusion-decision/1` eight-channel projection for one committed Fusion window. It excludes stale/untrusted feature evidence, carries a missing-channel mask and feature-spec hash, and is not a neural model input in production.
 - Added distinct decision, model-accuracy/calibration, and possible-error panels. Decisions are rule-based and explicitly abstain or request review; the app does not claim model inference, accuracy, numeric error probability, normality, or navigation corrections.
 - Added bounded Sensors, Cellular, and Timeline telemetry summaries, reason-coded GNSS observed-data diagnostics, and a deterministic internal decision-log formatter.
+- Bounded the Fusion topology dashboard to 12 displayed temporal edges. The panel separately reports total retained edges, display-only omissions, and engine-level capped omissions; the committed snapshot, multimodal evidence, and export retain their existing complete/capped data contracts.
 - Refreshed API, data-contract, architecture, status, traceability, changelog, and navigation documentation. This handoff is the consolidated engineering status and remaining-work index.
 
 No validated model asset/runtime, labeled training/evaluation data, measured model accuracy, or calibrated error probability is available. The feature is diagnostic/advisory only.
@@ -45,6 +47,14 @@ The first combined test/build attempt compiled Kotlin and assembled a debug APK,
 
 The short handset session verifies acquisition and finalization behavior only; it does not establish receiver completeness, independent positioning truth, scientific accuracy, or PVT acceptance. The debug APK is not a production release.
 
+## Latest bounded-topology follow-up (commit `99ce858`)
+
+- Focused dashboard-model suite: 10 tests passed, 0 failures/errors. Coverage includes the 12-edge display bound, display omissions versus engine truncation, complete multimodal association retention, and unavailable counts when no snapshot is committed.
+- `:app:assemblePrimaryDebug` passed. APK size is 12,875,931 bytes; SHA-256 is `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7`.
+- The APK was installed with `adb install -r` and launched on SM-A075F / Android 17 (API 37), preserving existing app data; the app process was present after launch. This validates installation/launch, not a fresh committed Fusion-window UI walkthrough.
+- The prior Fusion handset smoke observed an engine-capped window with 6,299 omitted pairs, but it predates the 12-edge presentation change. The updated APK launch had no committed Fusion snapshot, so the exact new topology count presentation has not yet been visually verified with populated data.
+- Both `canonical-app` checks passed for code commit `99ce858`. A later documentation-only commit may trigger a fresh CI run; keep the PR draft until checks and outstanding scientific gates are resolved.
+
 The full test gate is:
 
 ```powershell
@@ -64,7 +74,7 @@ The full test gate is:
 
 | Priority | Work | Acceptance evidence |
 |---|---|---|
-| P0 | Complete the Fusion workspace walkthrough by importing a user-selected GNSSLogger CSV. Confirm imported aggregates stay separate from the live tensor and unavailable/model-not-evaluated states are explicit. | Device walkthrough with a user-selected CSV and no false model-accuracy claim. Topology rendering is now bounded to 12 displayed edges with separate display/engine omission counts. |
+| P0 | Complete a populated Fusion workspace walkthrough after the topology-display change, then import a user-selected GNSSLogger CSV. Confirm the panel shows the 12-edge bound and separate omission counts, imported aggregates stay separate from the live tensor, and unavailable/model-not-evaluated states are explicit. | Device walkthrough with a committed high-association window and a user-selected CSV; no false model-accuracy claim. The mapper's bound/omission behavior has unit coverage, but populated-device presentation remains unverified. |
 | P0 | Validate the bounded Sensors, Cellular and Timeline panels against persisted observations, including empty/stale/partial windows. Validate GNSS observed-diagnostic export and decision-log formatting against the same source records. | Focused unit/instrumentation tests and device evidence for bounded windows and explicit unavailable states. |
 | P1 | Finish GNSS scientific qualification: independently anchor GST, replay real Galileo captures through decoding/week association/propagation, and compare the numerical chain against an independent implementation and reference data. | Reproducible capture provenance, time-scale uncertainty, rollover/loss/reordering cases, and quantified residuals. |
 | P1 | Complete the raw GNSS → signal-specific pseudorange → trusted satellite state → correction → SPP/PVT path. Keep GPS L1 C/A support distinct from Galileo/BeiDou/GLONASS until each signal, bias, time-scale and frame contract is qualified. | Independent truth comparison with availability/error metrics, device/route splits, and explicit abstentions for unsupported or incompatible inputs. |

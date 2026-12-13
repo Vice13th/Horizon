@@ -176,6 +176,13 @@ Defaults in the current implementation:
 
 These are code policy values, not calibrated physical guarantees.
 
+The Fusion topology dashboard is a UI projection capped at
+`PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT` (12) displayed associations. Its
+model exposes the total retained association count, the UI-only omitted count and the
+engine omitted count separately. This cap changes presentation only: the multimodal
+model/evidence, committed snapshot and exporter evidence are not changed. It is not
+scientific validation.
+
 ## 5. Orbit catalog and propagation APIs
 
 Key sources:

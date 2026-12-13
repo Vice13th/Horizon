@@ -29,6 +29,7 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - A 47-second A07 / Android 17 acquisition smoke test completed on 2026-12-13: GNSS and cellular acquisition were available, Android reported satellites from four constellations, and the observation session finalized. This is a lifecycle/acquisition check only, not positioning validation.
 - See [GNSS engineering and validation](docs/GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md), [acquisition and satellite-state checkpoint](docs/GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md) and [reproduction scripts](scripts/validation/galileo/README.md).
 - See the [five-workstream plan](docs/HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) and [current validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
+- The [current Fusion/Neural Observatory handoff](docs/HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) records the latest bounded topology display: at most 12 temporal edges, with retained, display-omitted and engine-capped counts reported separately. Focused tests cover the display bound without truncating evidence or export input; populated-device presentation remains unverified. See the [validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## Architecture at a glance
 

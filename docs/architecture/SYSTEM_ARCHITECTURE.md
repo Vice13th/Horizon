@@ -82,6 +82,13 @@ Room stores sessions, observations and orbit catalog data. The database schema i
 
 `FusionAnalysisEngine` performs bounded event-time association, source freshness and robust statistical screening. Its implementation explicitly does not claim a common physical state. It is not an ESKF or factor-graph estimator.
 
+The Fusion topology dashboard projects at most
+`PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT` (12) associations for UI
+display. The topology model reports the total retained count, UI-only omitted count
+and engine omitted count separately. This is a presentation bound only; it does not
+change the multimodal model/evidence, committed snapshot or exporter evidence, and
+it is not scientific validation.
+
 ## 4. Session export and data integrity
 
 `ExportEngine` reads only completed/crash-closed persisted sessions. It pages Room observations by sequence, builds an incremental integrity audit, and routes GNSS correlation inputs through a private per-export SQLite spool on a single-thread dispatcher. The spool uses indexed status/raw/navigation/evidence tables and 256-row keyset reads; the JSON/CSV writers consume pages instead of requiring a session-sized `GnssDomainSnapshot`.
@@ -144,7 +151,7 @@ SoftAP is disabled unless a local untracked `secrets.h` provides a valid passwor
 - Long-running acquisition is managed through the service lifecycle and explicit user/session state.
 - Serial reads are framed from a byte stream; a USB read boundary is not a protocol-frame boundary.
 - Parser input is bounded (file, line and row limits) to avoid unbounded allocation from user-selected documents.
-- Fusion association output is capped; omitted pairs are reported rather than materialized without bound.
+- Fusion engine association output is capped, and the topology UI projection is separately capped at 12 displayed associations; retained, UI-omitted and engine-omitted counts are reported rather than conflated.
 - Orbit fetch/ingestion is explicit rather than an implicit startup network operation.
 
 ## 10. Security and evidence boundaries

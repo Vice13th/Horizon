@@ -215,4 +215,18 @@ The integrated Fusion/Neural Lab workspace, decision tensor, telemetry panels an
 
 This short session verifies acquisition and finalization behavior only; it does not validate callback completeness, RF conditions, PVT accuracy, scientific correctness, neural inference, or board connectivity. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for the remaining-work plan and exact scope.
 
+## 12. Bounded Fusion topology presentation (2026-12-13)
+
+The topology panel now renders at most 12 temporal edges and reports total retained edges, display-only omissions, and engine-level omissions separately. Unit coverage verifies that this UI projection does not trim the multimodal association list used by other panels or export.
+
+| Check | Result | Interpretation |
+|---|---|---|
+| `FusionDashboardPanelModelsTest` | 10 tests; 0 failures/errors | Includes bounded projection, omission accounting, and missing-snapshot semantics |
+| `:app:assemblePrimaryDebug` | Passed | Development APK |
+| Latest APK | 12,875,931 bytes; SHA-256 `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7` | Built from PR head `99ce85807356f3b49cf57f7a13101a22a1ff0c64` |
+| ADB install/launch | Passed on SM-A075F / Android 17 (API 37); existing data preserved, app process present | No populated Fusion snapshot was available after launch, so the changed topology labels were not re-verified visually |
+| CI | Both `canonical-app` checks passed for code commit `99ce858`; documentation-only follow-up may trigger another run | Do not conflate this result with a later PR head |
+
+The updated source and technical handoff are on draft [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5). This display change does not alter the evidence retained in the snapshot or establish scientific correctness.
+
 The public VICE13TH LABS landing page was updated and published through [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13). A post-publication live scrape verified the updated Horizon card, the four-public/two-private count, the explicit PVT/model non-claims, and working repository/capability-status links. Horizon source and documentation are on the updated draft PR [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5); keep it draft pending the scientific gates.

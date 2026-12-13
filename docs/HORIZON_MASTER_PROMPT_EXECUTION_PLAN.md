@@ -116,3 +116,7 @@ The attached master-prompt DOCX was extracted locally to a git-ignored `.firecra
 - Permissions: `ACCESS_LOCATION_EXTRA_COMMANDS` is absent from both the built APK and installed package.
 - Scope: the short final-build phone-native session verified acquisition/finalization only, not PVT validation or scientific acceptance. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for remaining gates.
 - Publication: Horizon changes and evidence are on draft PR [#5](https://github.com/Vice13th/Horizon/pull/5). The VICE13TH LABS landing-page refresh was merged in [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13) and live-scrape checked at <https://vice13th.github.io/Vicelabs/>.
+
+### Bounded Fusion topology follow-up
+
+The 2026-12-13 follow-up at PR head `99ce858` caps topology-panel rendering at 12 edges and distinguishes display omissions from engine omissions. The dashboard model suite passed (10 tests), and the updated debug APK assembled and installed/launched on SM-A075F / Android 17 (API 37). A committed-data device walkthrough of the updated presentation remains open because the post-install workspace had no committed Fusion snapshot. Both `canonical-app` checks passed for the code-bearing commit; a documentation-only follow-up may trigger a fresh run. See the [current handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) and [build receipt](BUILD_AND_VALIDATION.md).
