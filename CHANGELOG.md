@@ -3,7 +3,7 @@
 ## 2026-12-13 - Bound Fusion topology presentation
 
 - Limit the Fusion topology dashboard projection to 12 displayed temporal associations. Report total retained associations, omitted-for-display rows, and engine-level omitted rows separately; the committed snapshot, multimodal evidence, and export inputs remain unchanged.
-- Add model tests for the display limit, omission counts, and unavailable-state behavior. The focused dashboard model suite passed (10 tests); debug assembly and install/launch on SM-A075F / Android 17 (API 37) passed. The updated populated topology presentation has not yet been re-verified on-device.
+- Add model tests for the display limit, omission counts, and unavailable-state behavior. The focused dashboard model suite passed (10 tests); debug assembly, lint (52 warnings, 4 hints, 0 errors), and install/launch on SM-A075F / Android 17 (API 37) passed. The updated populated topology presentation has not yet been re-verified on-device.
 - Update the current technical handoff and validation receipts with the exact APK SHA-256 and remaining device checks. Both `canonical-app` checks passed for code commit `99ce858`; a documentation-only follow-up may trigger another CI run. ESP32/firmware was not changed.
 
 ## 2026-12-13 - Integrate neural decision observatory into Fusion

@@ -124,6 +124,7 @@ The current PR head is `99ce85807356f3b49cf57f7a13101a22a1ff0c64` on `feature/gn
 |---|---|
 | Focused suite | `FusionDashboardPanelModelsTest`: 10 tests, 0 failures/errors |
 | Debug assembly | `:app:assemblePrimaryDebug` passed |
+| Android lint | `:app:lintPrimaryDebug` passed; 52 warnings, 4 hints, 0 errors |
 | APK size / SHA-256 | 12,875,931 bytes / `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7` |
 | Install and launch | `adb install -r` and app launch succeeded on SM-A075F / Android 17 (API 37); existing app data preserved and process present |
 | Populated topology UI | Not re-verified on device after this change: the latest launch had no committed Fusion snapshot. The preceding 6,299 engine-omission observation is from the earlier build and is not evidence for the updated rendering. |

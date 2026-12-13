@@ -51,6 +51,7 @@ The short handset session verifies acquisition and finalization behavior only; i
 
 - Focused dashboard-model suite: 10 tests passed, 0 failures/errors. Coverage includes the 12-edge display bound, display omissions versus engine truncation, complete multimodal association retention, and unavailable counts when no snapshot is committed.
 - `:app:assemblePrimaryDebug` passed. APK size is 12,875,931 bytes; SHA-256 is `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7`.
+- `:app:lintPrimaryDebug` passed for this source: 52 warnings, 4 hints, 0 errors.
 - The APK was installed with `adb install -r` and launched on SM-A075F / Android 17 (API 37), preserving existing app data; the app process was present after launch. This validates installation/launch, not a fresh committed Fusion-window UI walkthrough.
 - The prior Fusion handset smoke observed an engine-capped window with 6,299 omitted pairs, but it predates the 12-edge presentation change. The updated APK launch had no committed Fusion snapshot, so the exact new topology count presentation has not yet been visually verified with populated data.
 - Both `canonical-app` checks passed for code commit `99ce858`. A later documentation-only commit may trigger a fresh CI run; keep the PR draft until checks and outstanding scientific gates are resolved.
