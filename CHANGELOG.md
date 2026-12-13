@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-13 - GNSS workstream foundations and handset smoke test
+
+- Add isolated GNSS identity discovery, navigation callback telemetry, strict diagnostic SPP input validation, Galileo broadcast-derived ECEF-to-ENU geometry, and sequence diagnostics; generalize WLS to estimate separate receiver clocks per active constellation.
+- Add unit coverage and update the API, numerical/data contracts, traceability, status, and execution-plan documentation. These diagnostics are not wired into live UI/session/export paths and do not claim operational PVT.
+- App suite: 776 tests, 0 failures, 3 skipped; OrbitCore bridge tests, debug APK assembly, lint, repository consistency, and whitespace checks passed. Lint reported 53 warnings and 4 hints, with no errors.
+- Install and short-session smoke on Samsung SM-A075F / Android 17 (API 37): recording started, GNSS and cellular acquisition reported available, observation count increased, and the 47-second session finalized. Android reported 11 SVs across four constellations, 10 used. No crash or session-transition race was observed.
+- APK SHA-256: `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78`. This validates acquisition and lifecycle only, not positioning accuracy, scientific correctness, or the new isolated modules on-device.
+
 ## 2026-12-12 - GST week resolution engineering slice
 
 - Add an isolated, integer-exact Galileo broadcast week resolver with explicit epoch bounds and reason-coded abstention; no live PVT integration.
