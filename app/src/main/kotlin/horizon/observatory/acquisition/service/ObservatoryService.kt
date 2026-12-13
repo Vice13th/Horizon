@@ -101,8 +101,6 @@ class ObservatoryService : Service() {
     private var lastClosedSessionId: String? = null
     private var sequencer: SessionSequencer? = null
     @Volatile private var sessionInitializedForObservations: Boolean = false
-    private val pendingAssistanceLock = Any()
-    private var pendingAssistanceCommandDetails: JSONObject? = null
     private val sourceJobs = CopyOnWriteArrayList<Job>()
     private var healthJob: Job? = null
     /** Serializes sequence allocation with the HORIZON ingress timestamp. */
@@ -266,7 +264,6 @@ class ObservatoryService : Service() {
             ACTION_EXPORT -> exportLastClosedSession()
             ACTION_START_RADIO_SCAN -> startRadioScans()
             ACTION_STOP_RADIO_SCAN -> stopRadioScans()
-            ACTION_RECORD_ASSISTANCE_COMMAND -> recordAssistanceCommand(intent)
             ACTION_SET_EMERGENCY_NAVIGATION -> {
                 val enabled = intent.getBooleanExtra(EXTRA_ENABLED, false)
                 emergencyNavigationController.updateEnabled(enabled)
@@ -416,14 +413,6 @@ class ObservatoryService : Service() {
                         "Session writer gate rejected SESSION_STARTED for session=" + sessionId
                     }
                     sessionInitializedForObservations = true
-                    val pendingAssist = synchronized(pendingAssistanceLock) {
-                        pendingAssistanceCommandDetails.also { pendingAssistanceCommandDetails = null }
-                    }
-                    pendingAssist?.let {
-                        check(persistSystemEvent(sessionId, "GNSS_ASSISTANCE_COMMAND_REQUEST", it)) {
-                            "Session writer gate rejected queued GNSS assistance trace for session=" + sessionId
-                        }
-                    }
                     ContinuityStatusHub.report(ContinuityServiceStatus.ACTIVE)
                     restoreNavigationOverlayIfRequested()
 
@@ -760,36 +749,6 @@ class ObservatoryService : Service() {
             }
         }
     }
-    private fun recordAssistanceCommand(intent: Intent) {
-        val details = JSONObject()
-            .put("command", intent.getStringExtra(EXTRA_ASSISTANCE_COMMAND) ?: "UNKNOWN")
-            .put("status", intent.getStringExtra(EXTRA_ASSISTANCE_STATUS) ?: "UNKNOWN")
-            .put("detail", intent.getStringExtra(EXTRA_ASSISTANCE_DETAIL)?.take(MAX_ASSISTANCE_DETAIL_CHARS) ?: "")
-            .put("attemptedAtUtcMs", intent.getLongExtra(EXTRA_ASSISTANCE_ATTEMPTED_AT_UTC_MS, System.currentTimeMillis()))
-            .put("outcomeVerified", false)
-            .put(
-                "providerReturnValue",
-                if (intent.hasExtra(EXTRA_ASSISTANCE_PROVIDER_RETURN_VALUE)) {
-                    intent.getBooleanExtra(EXTRA_ASSISTANCE_PROVIDER_RETURN_VALUE, false)
-                } else JSONObject.NULL
-            )
-        val sessionId = currentSessionId
-        if (sessionId == null || !sessionInitializedForObservations) {
-            synchronized(pendingAssistanceLock) {
-                pendingAssistanceCommandDetails = details
-            }
-            Log.i(SERVICE_TAG, "GNSS assistance request trace queued until the observation session is initialized")
-            return
-        }
-        serviceScope.launch {
-            runCatching {
-                persistSystemEvent(sessionId, "GNSS_ASSISTANCE_COMMAND_REQUEST", details)
-            }.onFailure {
-                Log.e(SERVICE_TAG, "Failed to persist an unverified GNSS assistance command trace", it)
-            }
-        }
-    }
-
     private suspend fun persistSystemEvent(sessionId: String, event: String, details: JSONObject): Boolean =
         ProcessSessionWriterGate.instance.withWriter(sessionId) {
             ingressMutex.withLock {
@@ -925,16 +884,9 @@ class ObservatoryService : Service() {
         const val ACTION_EXPORT = "ACTION_EXPORT"
         const val ACTION_START_RADIO_SCAN = "ACTION_START_RADIO_SCAN"
         const val ACTION_STOP_RADIO_SCAN = "ACTION_STOP_RADIO_SCAN"
-        const val ACTION_RECORD_ASSISTANCE_COMMAND = "ACTION_RECORD_ASSISTANCE_COMMAND"
-        const val EXTRA_ASSISTANCE_COMMAND = "assistance_command"
-        const val EXTRA_ASSISTANCE_STATUS = "assistance_status"
-        const val EXTRA_ASSISTANCE_DETAIL = "assistance_detail"
-        const val EXTRA_ASSISTANCE_ATTEMPTED_AT_UTC_MS = "assistance_attempted_at_utc_ms"
-        const val EXTRA_ASSISTANCE_PROVIDER_RETURN_VALUE = "assistance_provider_return_value"
         const val ACTION_SET_EMERGENCY_NAVIGATION = "ACTION_SET_EMERGENCY_NAVIGATION"
         const val ACTION_SET_NAVIGATION_OVERLAY = "ACTION_SET_NAVIGATION_OVERLAY"
         const val EXTRA_ENABLED = "enabled"
-        const val MAX_ASSISTANCE_DETAIL_CHARS = 300
         private const val SESSION_AUDIT_PAGE_SIZE = 512
         private const val SHUTDOWN_TIMEOUT_MS = 10_000L
         private const val SOURCE_STOP_TIMEOUT_MS = 3_000L

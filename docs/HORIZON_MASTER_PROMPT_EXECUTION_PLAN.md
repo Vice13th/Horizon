@@ -6,6 +6,16 @@ This plan turns the five engineering workstreams in the supplied Horizon master-
 
 All work must preserve raw HAL/protocol evidence, explicit time and frame provenance, immutable session-scoped results, deterministic abstention reasons, and the distinction between observed, diagnostic, and predicted data. Missing inputs remain unavailable; no zero-filling, fabricated confidence, calibrated accuracy, protection level, or `NOMINAL` integrity state is permitted. Android-device, RF, surveyed-truth, and independent-reference checks are release gates, not things unit tests can substitute for.
 
+## Current execution priority and standalone scope
+
+The current product objective is a useful, correct Android observatory without an attached external board. Android GNSS, constellation/signal monitoring, orbit catalog/prediction, and scientific calculations must remain usable independently. Microcontroller, ESP32/Arduino, USB-Host and serial-protocol work is explicitly deferred to a future phase; none is a prerequisite for the current GNSS or orbit workflows.
+
+Execution order is: (1) close the applicable standalone reliability and handset-validation gates first; (2) connect observed GNSS identity and navigation diagnostics to the live observatory and preserved session exports; (3) qualify time-scale/GST provenance and real-capture replay; (4) complete the raw-GNSS-to-PVT chain and independent truth comparison. The handset smoke test verifies acquisition/lifecycle and available signal evidence only. Physical RF conditions, independently trusted time anchors, and surveyed/reference truth remain required evidence for scientific acceptance.
+
+The current UI phase also integrates aggregate-only Neural Lab CSV intake into Fusion, exposes a versioned evidence-gated decision advisory in separate observatory panels, and adds bounded persisted-window Sensors/Cellular/Timeline summaries. These are diagnostics only: no validated neural inference, model accuracy, app-derived PVT, or navigation correction is claimed.
+
+Horizon intentionally does not issue PSDS/GNSS assistance provider commands. Android, receiver firmware or carrier services may independently manage cached assistance data, but Horizon does not request, download, verify or expose it. This does not implement multi-constellation pseudorange derivation, satellite-state calculation, or PVT in Horizon.
+
 ## Baseline and immediate close-out
 
 The published baseline contains the GST week resolver follow-up, CRC-qualified historical word-5/word-6 association, regression tests, and technical handoff. The earlier handset investigation found a running foreground observation service but zero raw measurement/clock rows in its selected window; it did not establish the RF/OEM cause. The latest validation below is a separate, short, successful acquisition session on the same handset after the current debug build was installed with `adb install -r`; no uninstall or app-data clear was performed.
@@ -71,26 +81,37 @@ The isolated orbit-catalog HTTP tests passed when rerun without proxy injection,
 - Preserve device evidence with exact build identity, time-bounded logs, permissions, environment, and failure/recovery behavior. A disconnected ADB target is a stated blocker, not inferred acceptance.
 - Do not merge the GST PR or mark end-to-end GNSS accepted until scientific replay, device acquisition, and reference-truth gates are closed.
 
-## Current validation receipt
+## Historical GNSS workstream validation receipt
 
 - JVM: app, OrbitCore bridge, Neural Lab contracts and Neural Lab suites passed: 808 tests total, 805 passed, 3 skipped, 0 failures. `:propagation-contract:test` is `NO-SOURCE` and excluded.
 - Build/lint: `:app:assemblePrimaryDebug` and `:app:lintPrimaryDebug` passed. Lint reported 53 warnings and 4 hints, with no errors. Repository consistency and `git diff --check` passed.
 - APK: `app/build/outputs/apk/primary/debug/app-primary-debug.apk`, package `horizon.observatory.v2.debug`, version `2.0.0-alpha.2`, SHA-256 `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78`.
 - Device: Samsung SM-A075F, Android 17 / API 37. The existing device script was updated to accept this model on API 36 or newer (it previously blocked API 37 before install). The package was installed with `adb install -r`, preserving its data.
 - Acquisition smoke test: a new UI-started observation session ran for 47 seconds and finalized as `COMPLETED`. `HorizonHealth` reported `gnss=AVAILABLE`, `cellular=AVAILABLE`, and an increasing observation count (2,892 in the last sampled health event before stop); Android GNSS provider logs reported 11 SVs across GPS, GLONASS, Galileo, and BeiDou, with 10 marked used. No app crash, low-memory, or illegal/concurrent session-transition signature was observed.
-- Scope: this is a successful device acquisition/lifecycle smoke test, not a validation of the new isolated identity/telemetry/SPP/ENU modules on the handset. Those modules remain unconnected to the live UI/session pipeline, and no independent raw-to-PVT truth or operational-positioning claim is made.
+- Follow-up standalone handset sample: with no external board connected, a separate ~73-second session finalized `COMPLETED` and persisted 947 raw GNSS measurement, 71 clock, 71 status, and 99 navigation-message rows. Its last sampled status callback contained 55 SV entries, 17 provider-marked used. Raw signals represented GPS L1 C/A, SBAS L1, GLONASS L1, BeiDou B1, and Galileo E1. These remain receiver-reported acquisition evidence, not proof of navigation completeness, GST accuracy, app-derived PVT, or surveyed truth.
+- Scope: the handset sessions are successful acquisition/lifecycle smoke tests, not validation of every isolated diagnostic module, independent raw-to-PVT truth, or operational-positioning accuracy.
 - Full receipt: [GNSS workstream validation 2026-12-13](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## Execution status
 
 | Workstream | Status |
 |---|---|
+| Fusion/Neural decision observatory and local telemetry panels | Integrated and unit-tested; final handset install/launch verified; no neural inference or accuracy claim |
 | GST handoff and bounded historical association | Published baseline; PR #5 remains draft |
 | Unknown identity/signature registry | Implemented as a pure module with synthetic tests; live UI/session/export integration and device capture remain open |
 | Navigation message telemetry | Implemented as a pure summary with CRC/parity separation and tests; no UI/fusion/RINEX/ESP32 integration or Galileo completion/authentication claims |
 | Time alignment and diagnostic SPP seam | Single-constellation validation bridge implemented and tested; not wired to live session analysis and no cross-constellation conversion is performed |
 | Broadcast ephemeris-to-ECEF/ENU | Galileo reference-week diagnostic chain and IOD/time-gap findings implemented with synthetic/reference-vector tests; real capture, absolute GST, and independent second-implementation validation remain open |
 | Multi-constellation WLS | Numerical solver supports K=1/2/3 separate clock states and `3 + K` observation minimum; GPS-only pseudorange deriver remains unchanged and Galileo/BeiDou signal/time-scale handling is still gated |
-| Handset acquisition smoke test | Current debug APK installed and a 47-second session completed on SM-A075F / Android 17; scientific PVT qualification and live integration of new diagnostic modules remain open |
+| Handset acquisition smoke test | Two completed sessions on SM-A075F / Android 17, including a ~73-second standalone sample with raw measurements and navigation callbacks; scientific PVT qualification remains open |
 
 The attached master-prompt DOCX was extracted locally to a git-ignored `.firecrawl/` artifact for analysis; it is not included in the repository changes.
+
+## Follow-up Fusion/Neural build and handset receipt
+
+- JVM: 821 tests total; 818 passed, 3 skipped, 0 failures/errors (app 789, OrbitCore bridge 13, Neural Lab contracts 4, Neural Lab 15). `:propagation-contract:test` is `NO-SOURCE`.
+- Build: `:app:assemblePrimaryDebug` passed. Android lint is recorded in [Build and validation](BUILD_AND_VALIDATION.md).
+- APK: `app/build/outputs/apk/primary/debug/app-primary-debug.apk`, SHA-256 `DE7489CBF6CB3A2E243069BCA7455FB3B4ADB35711B322F712A050CB9A4C8491`.
+- Device: Samsung SM-A075F, Android 17 / API 37. The APK installed with `adb install -r`, the app launched and remained in the foreground, and no fatal process log signature was observed. Existing app data was preserved.
+- Permissions: `ACCESS_LOCATION_EXTRA_COMMANDS` is absent from both the built APK and installed package.
+- Scope: this is a build/install/launch check, not a fresh GNSS session, PVT validation, or scientific acceptance. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for remaining gates.

@@ -72,3 +72,38 @@ The observation count in `HorizonHealth` is not a GNSS-only count or an exact pe
 - [Capability status and limitations](STATUS_AND_LIMITATIONS.md)
 - [Build and validation guide](BUILD_AND_VALIDATION.md)
 - [API reference](API_REFERENCE.md)
+
+## Follow-up standalone handset acquisition
+
+A separate UI-started session was run on the Samsung SM-A075F / Android 17 (API 37) with no external board connected. The debug app reached `RECORDING`, reported GNSS acquisition available, and finalized as `COMPLETED` after approximately 73 seconds. The persisted session contained 947 `GNSS_RAW_MEASUREMENT`, 71 `GNSS_CLOCK`, 71 `GNSS_STATUS`, 99 `GNSS_NAVIGATION_MESSAGE`, and 58 `GNSS_FIX` rows. The last sampled Android status row carried 55 SV entries, of which 17 were marked used by the provider.
+
+Raw measurement rows in this sample represented GPS L1 C/A, SBAS L1, GLONASS L1, BeiDou B1, and Galileo E1 signals. Carrier/code observations and average C/N0 varied by system and signal, and are retained as receiver-reported evidence rather than calibrated signal quality. These counts establish that this phone/build produced persisted multi-constellation callbacks during this sample; they do not establish navigation-message completeness, independently verified GST, a valid app-computed PVT, accuracy, integrity, or surveyed truth. The session identifier and ADB serial are intentionally omitted.
+
+The connected Android instrumentation suite completed 42 test cases on this handset with 0 failures and 2 migration cases skipped. The added exporter cleanup fault-injection tests also passed when run as a focused two-test instrumentation task. These tests cover app persistence/export behavior, not RF completeness or physical USB/board behavior; the latter remains deferred from the current standalone-app scope.
+
+## Final UI and decision-log handset validation
+
+The final debug APK was installed over the existing package without clearing app data. A 76-second phone-native session was started from the app and finalized as `COMPLETED`; no external board was connected. Room contained 6,240 observations: 1,382 raw GNSS measurements, 76 clock rows, 76 status rows, 122 navigation messages, 72 fixes, 37 system events, and sensor/cellular rows. Raw measurement rows covered GPS (335), GLONASS (255), BeiDou (579), and Galileo (213). Receiver-reported AGC was present on all 1,382 raw measurement rows; median reported C/N0 was 20.01 dB-Hz. These are capture-specific observations, not calibrated RF quality or positioning-accuracy results.
+
+The revised Internal Log displayed all 37 persisted system/error events independently of the 512-row analysis window. Its bounded summary contained 35 resilience updates (25 `FULL_GNSS`, 10 `GNSS_DEGRADED`; 25 `NORMAL`, 10 `DEGRADED`), four recorded transitions, and trust actions (`DOWN_WEIGHT` 25, `REJECT` 2) with the top persisted reasons `LOW_FRESHNESS`, `LOW_SIGNALSTABILITY`, and `LOW_TEMPORALCONTINUITY` (two occurrences each). These are counts of recorded decisions and do not establish why a state changed or prove a causal relationship.
+
+On-device UI checks confirmed the 2D observed azimuth/elevation plot and the expanded 3D observed-sky dialog open successfully. The focused Room instrumentation class passed all five tests, including retention of decision events outside the latest-512 observation window and the event-count cap. Focused formatter/GNSS-model JVM tests, Android test compilation, debug APK assembly, and `git diff --check` passed. No fatal app exception appeared in the sampled runtime log. This remains a short acquisition/UI smoke test, not a controlled RF, PVT, or accuracy validation.
+
+## Follow-up Fusion/Neural Observatory build and install (2026-12-13)
+
+The follow-up integrated build passed the combined JVM gate: 821 tests total (818 passed, 3 skipped, 0 failures/errors) across the app (789), OrbitCore bridge (13), Neural Lab contracts (4), and Neural Lab (15). `:propagation-contract:test` was `NO-SOURCE`. The debug APK assembled successfully.
+
+| Item | Result |
+|---|---|
+| APK path | `app/build/outputs/apk/primary/debug/app-primary-debug.apk` |
+| Package/version | `horizon.observatory.v2.debug`, `2.0.0-alpha.2` / versionCode 3 |
+| APK size | 12,875,931 bytes |
+| SHA-256 | `DE7489CBF6CB3A2E243069BCA7455FB3B4ADB35711B322F712A050CB9A4C8491` |
+| Target | Samsung SM-A075F, Android 17 / API 37 |
+| Install | `adb install -r` succeeded; existing app data was preserved |
+| Launch | `MainActivity` resumed and the app process remained present |
+| Process logs | No `FATAL EXCEPTION`, fatal signal, or `AndroidRuntime` signature for the launched process |
+| Removed permission | `ACCESS_LOCATION_EXTRA_COMMANDS` absent from APK manifest and installed package |
+| Focused instrumentation | `ExportEngineFailureCleanupInstrumentedTest`: 2 tests passed on SM-A075F / Android 17 |
+
+This was a bounded build/install/launch, permission, and export-failure-cleanup check. No new observation session, RF evaluation, PVT validation, or neural inference was performed. The APK remains a development build. See the [Fusion/Neural handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for prioritized remaining work.

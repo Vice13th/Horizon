@@ -1,12 +1,12 @@
 # Neural Lab — implementation, research and model roadmap
 
-**Public source status:** CSV intake and aggregate summaries are implemented. Neural inference and training are not shipped in this repository.
+**Public source status:** CSV intake and aggregate summaries are implemented inside the unified Fusion observatory. A versioned decision tensor and separately labeled advisory panels are connected to the same committed Fusion window. Neural inference and training are not shipped in this repository.
 
 ## 1. What is implemented now
 
 The public `:neural-lab` Gradle module contains:
 - `GnssLoggerRawCsvParser`: a bounded streaming parser for a user-selected GNSSLogger Raw CSV;
-- `NeuralLabScreen`: a Compose UI for import status, aggregate metrics and parse issues;
+- `NeuralLabImportPanel`: a reusable Compose intake panel embedded in Fusion;
 - `:neural-lab-contracts`: immutable import result models and Android constellation/SVID validation.
 
 The parser requires a GNSSLogger `Raw` header and the required columns `Svid`, `Cn0DbHz` and `ConstellationType`. It validates constellation values and documented SVID ranges, finite C/N0 values and CSV quoting. It rejects malformed/unsupported rows and reports a bounded sample of issues.
@@ -17,7 +17,7 @@ Current resource limits:
 - maximum physical line: 64 KiB;
 - maximum displayed issue samples: 20.
 
-The result contains byte/row counts, valid/rejected counts, unique satellites, per-constellation row/satellite counts and minimum/mean/maximum C/N0. It is aggregate-only: the parser does not retain the original URI or raw measurement rows. The selected file is not written into Room or Fusion.
+The result contains byte/row counts, valid/rejected counts, unique satellites, per-constellation row/satellite counts and minimum/mean/maximum C/N0. It is aggregate-only: the parser does not retain the original URI or raw measurement rows. The selected file is not written into Room or the live Fusion tensor. The former standalone route is now a compatibility alias to the integrated Fusion workspace.
 
 ### What the current Neural Lab screen does not do
 
@@ -27,12 +27,16 @@ It does not:
 - classify LOS/NLOS or multipath;
 - calculate pseudorange, satellite position or PVT;
 - calculate positioning error or a calibrated confidence score;
-- persist the original CSV or send data to Fusion;
+- persist the original CSV or mix imported aggregates into the live Fusion decision window;
 - download a model or dataset.
 
 This is deliberate and should not be described as a deployed neural navigation engine.
 
-## 2. Separate GNSS ML policy seam in the app
+## 2. Shared Fusion decision input and GNSS ML policy seam
+
+`FusionDecisionTensor` builds a fixed, versioned, bounded feature vector from the current immutable Fusion snapshot. It carries the window identity, missing-channel bitmask and feature-spec SHA-256. Only fresh features with trusted evidence states participate. Imported CSV summaries are kept separate from this live input.
+
+The Fusion screen exposes distinct decision, model-accuracy/calibration, and possible-error panels. The decision is currently an evidence-gated rule advisory (`ABSTAINED`, `REVIEW_REQUIRED`, or `NO_RULE_TRIGGERED`), not a neural prediction. It never labels a clear window as normal and never changes acquisition or navigation values.
 
 The app contains `analysis/ml/GnssMlPolicy.kt`, which defines:
 - `GnssMlInput`: feature values, missing-feature mask and feature-spec SHA-256;
@@ -46,7 +50,7 @@ Modes:
 - **SHADOW:** validates a model prediction but always preserves the legacy selected value.
 - **ACTIVE:** can select a bounded correction only after identity, feature schema, shape, finite-value, uncertainty and confidence checks pass.
 
-Important: the policy seam has unit tests, but no production inference backend, model asset or app runtime call site is wired in this source snapshot. ACTIVE is a guarded branch in a policy class, not an enabled product feature.
+Important: the tensor builder and policy have unit tests, but no production inference backend, model asset, labeled holdout set or app runtime call site is wired in this source snapshot. Model inference is not performed; accuracy, calibration, false-alarm rate and numeric error bounds remain unavailable. ACTIVE is a guarded branch in a policy class, not an enabled product feature.
 
 ## 3. Research tasks are different model problems
 
@@ -162,7 +166,7 @@ Recommended state progression:
 - **SHADOW:** inference may be evaluated without changing the legacy value, after model/data/runtime gates are approved.
 - **ACTIVE:** only after independent scientific validation, calibrated uncertainty, OOD/abstention, device acceptance and explicit release approval.
 
-The public code currently provides the OFF/SHADOW/guardrail policy seam, but no model runtime is connected. The shipped Neural Lab remains a CSV inspection feature.
+The public code currently provides the OFF/SHADOW/guardrail policy seam and a versioned Fusion decision-tensor/advisory workflow, but no neural model runtime is connected. The integrated workspace offers CSV inspection and explicitly rule-based observatory cards; it does not produce a neural prediction.
 
 ## Research references and dataset register
 

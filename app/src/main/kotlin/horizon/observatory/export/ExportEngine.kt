@@ -60,7 +60,8 @@ class ExportEngine(
         val gnssCorrelationSourceRows: Int,
         val gnssPayloadChars: Long,
         val audit: horizon.observatory.domain.model.IntegrityAuditResult,
-        val gnssSummary: GnssSpoolSummary
+        val gnssSummary: GnssSpoolSummary,
+        val observedGnssDiagnostics: GnssObservedDiagnostics
     )
 
     private data class ObservationArtifacts(
@@ -159,12 +160,14 @@ class ExportEngine(
         var errorEventCount = 0
         var gnssPayloadChars = 0L
         var afterSequence = Long.MIN_VALUE
+        val observedGnssDiagnostics = GnssObservedDiagnosticsBuilder()
 
         while (true) {
             currentCoroutineContext().ensureActive()
             val page = repository.getObservationPage(sessionId, afterSequence, PAGE_SIZE)
             if (page.isEmpty()) break
             for (row in page) {
+                observedGnssDiagnostics.append(row)
                 preflightCount += 1
                 auditBuilder.append(
                     RawObservationView(
@@ -217,7 +220,8 @@ class ExportEngine(
             gnssCorrelationSourceRows = gnssCorrelationSourceRows,
             gnssPayloadChars = gnssPayloadChars,
             audit = audit,
-            gnssSummary = gnssSummary
+            gnssSummary = gnssSummary,
+            observedGnssDiagnostics = observedGnssDiagnostics.finish()
         )
     }
 
@@ -380,6 +384,8 @@ class ExportEngine(
         permissionsFile.writeText(JSONObject(session.permissionStateJson).toString(2))
         val auditFile = File(tempDir, "integrity_audit.json")
         auditFile.writeText(collected.audit.toJson().toString(2))
+        val observedGnssDiagnosticsFile = File(tempDir, "gnss_observed_diagnostics.json")
+        observedGnssDiagnosticsFile.writeText(collected.observedGnssDiagnostics.toJson().toString(2))
 
         val gnss = writeGnssArtifacts(spool, collected.gnssSummary, tempDir)
         val sqliteFile = File(tempDir, "horizon_session.sqlite")
@@ -409,6 +415,7 @@ class ExportEngine(
                 capabilityFile,
                 permissionsFile,
                 auditFile,
+                observedGnssDiagnosticsFile,
                 gnss.domainFile,
                 gnss.satelliteEvidenceCsvFile,
                 gnss.antennaEvidenceFile,
@@ -653,6 +660,7 @@ class ExportEngine(
                 "dataset_manifest.json", "observations.json", "observations.csv",
                 "session_events.json", "session_events.csv", "session_log.txt",
                 "integrity_audit.json", "capabilities.json", "permissions.json",
+                "gnss_observed_diagnostics.json",
                 "gnss_domain_snapshot.json", "satellite_evidence.csv",
                 "gnss_antenna_evidence.json", "checksums.sha256", "horizon_session.sqlite"
             )
@@ -693,6 +701,33 @@ class ExportEngine(
             }
             val sqliteCount = verifySqlite(entryFiles.getValue("horizon_session.sqlite"), sessionId)
             val sqliteTypeCounts = verifySqliteObservationTypeCounts(entryFiles.getValue("horizon_session.sqlite"), sessionId)
+            val observedGnssDiagnostics = JSONObject(
+                entryFiles.getValue("gnss_observed_diagnostics.json").readText()
+            )
+            check(observedGnssDiagnostics.optString("artifactType") == "GNSS_OBSERVED_DIAGNOSTICS") {
+                "Unexpected GNSS observed diagnostics artifact type"
+            }
+            check(observedGnssDiagnostics.optString("evidenceStatus") == "OBSERVED" &&
+                observedGnssDiagnostics.optBoolean("diagnosticOnly", false) &&
+                observedGnssDiagnostics.optString("scope") == "PERSISTED_SESSION_ROWS_ONLY"
+            ) { "GNSS observed diagnostics are not explicitly observed and diagnostic-only" }
+            val identityDiagnostics = observedGnssDiagnostics.optJSONObject("identityDiscovery")
+                ?: error("GNSS identity discovery diagnostics missing")
+            check(identityDiagnostics.optString("sourceObservationType") == "GNSS_STATUS" &&
+                identityDiagnostics.optInt("statusObservationRows", -1) ==
+                (sqliteTypeCounts["GNSS_STATUS"] ?: 0)
+            ) { "GNSS status diagnostics count mismatch" }
+            val navigationDiagnostics = observedGnssDiagnostics.optJSONObject("navigationTelemetry")
+                ?: error("GNSS navigation telemetry diagnostics missing")
+            check(navigationDiagnostics.optString("sourceObservationType") == "GNSS_NAVIGATION_MESSAGE" &&
+                navigationDiagnostics.optInt("observationRows", -1) ==
+                (sqliteTypeCounts["GNSS_NAVIGATION_MESSAGE"] ?: 0) &&
+                navigationDiagnostics.optInt("recordCount", -1) ==
+                (sqliteTypeCounts["GNSS_NAVIGATION_MESSAGE"] ?: 0)
+            ) { "GNSS navigation telemetry diagnostics count mismatch" }
+            check(observedGnssDiagnostics.optJSONArray("nonClaims")?.length() == 3) {
+                "GNSS observed diagnostics non-claims missing"
+            }
             val sqliteMetadata = verifySqliteDeviceMetadata(entryFiles.getValue("horizon_session.sqlite"), sessionId)
             val sqliteDiagnostics = runCatching { JSONObject(sqliteMetadata).optJSONObject("gnssDeliveryDiagnostics") }.getOrNull()
             check((diagnostics.length() == 0 && sqliteDiagnostics == null) ||

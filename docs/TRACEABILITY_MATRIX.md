@@ -48,6 +48,9 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | Neural Lab CSV parser | neural-lab/.../GnssLoggerRawCsvParser.kt | GnssLoggerRawCsvParserTest | [Neural Lab](neural-lab/README.md), [Research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) |
 | Neural Lab import DTOs | neural-lab-contracts/.../GnssLoggerImportModels.kt | GnssLoggerConstellationTest | [Data contracts](DATA_CONTRACTS.md) |
 | GNSS ML policy seam | analysis/ml/GnssMlPolicy.kt | GnssMlPolicyTest | [Neural Lab](neural-lab/README.md), [Research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) |
+| Fusion decision tensor and advisory | analysis/ml/FusionDecisionTensor.kt | FusionDecisionTensorTest | [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md), [Neural Lab](neural-lab/README.md) |
+| Local Sensor, Cellular and Timeline summaries | ui/LocalTelemetryPanelModel.kt, ui/gnss/ | LocalTelemetryPanelModelTest, screen tests | [Local telemetry panels](LOCAL_TELEMETRY_PANELS.md) |
+| GNSS observed-data diagnostics and decision log | export/GnssObservedDiagnostics.kt, ui/DecisionLogFormatter.kt | GnssObservedDiagnosticsTest, DecisionLogFormatterTest | [API reference](API_REFERENCE.md), [capability status](STATUS_AND_LIMITATIONS.md) |
 
 ## 3. Firmware and transport
 

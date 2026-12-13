@@ -189,3 +189,26 @@ The detailed receipt, session identifier and scientific limits are in [GNSS work
 - [Traceability matrix](TRACEABILITY_MATRIX.md)
 - [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md)
 - [Documentation index](README.md)
+
+## 11. Fusion/Neural Observatory integration and final handset install (2026-12-13)
+
+The integrated Fusion/Neural Lab workspace, decision tensor, telemetry panels and PSDS removal passed the following source gate:
+
+| Check | Result | Interpretation |
+|---|---|---|
+| App JVM unit tests | 789 tests; 786 passed, 3 skipped, 0 failures/errors | Includes tensor and route regressions |
+| OrbitCore bridge | 13 passed | Bridge regression gate |
+| Neural Lab contracts | 4 passed | Contract gate |
+| Neural Lab module | 15 passed | Parser/UI module gate |
+| Combined JVM suites | 821 total; 818 passed, 3 skipped, 0 failures/errors | `:propagation-contract:test` was `NO-SOURCE` and is not counted |
+| Debug APK assembly | Passed | Development APK, not production-signed |
+| APK identity/hash | `horizon.observatory.v2.debug`, `2.0.0-alpha.2`, versionCode 3; SHA-256 `DE7489CBF6CB3A2E243069BCA7455FB3B4ADB35711B322F712A050CB9A4C8491` | Identifies this local final integration APK |
+| APK size | 12,875,931 bytes | Local development artifact |
+| Android lint | Passed; 52 warnings, 4 hints, 0 errors | Repository-wide result; counts are not attributed solely to the integration |
+| Connected Android instrumentation | `ExportEngineFailureCleanupInstrumentedTest`: 2 tests passed on SM-A075F / Android 17 | Focused cleanup/failure tests only, not the full instrumentation suite |
+| Repository quality | Passed; 512 tracked files, 48 active Markdown files, 0 failures/warnings | Static consistency only |
+| `git diff --check` | Passed | No whitespace errors |
+| ADB handset | SM-A075F, Android 17 / API 37; `adb install -r` and `MainActivity` launch passed | Existing app data preserved |
+| Process and permissions | App process remained present; no fatal process log signature; `ACCESS_LOCATION_EXTRA_COMMANDS` absent from APK and installed package | Bounded install/launch check |
+
+The handset check did not start a new GNSS session and does not validate RF conditions, PVT accuracy, scientific correctness, neural inference, or board connectivity. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for the remaining-work plan and exact scope.

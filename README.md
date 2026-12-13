@@ -14,6 +14,8 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - **Preserve:** attach event timestamps, sequence information, evidence/provenance metadata and source identity; persist sessions and observations through Room.
 - **Export:** create integrity-checked session archives using 256-row keyset reads, a private per-export SQLite correlation spool and streaming JSON/CSV writers; archive fidelity is verified against persisted Room evidence, not assumed callback completeness.
 - **Analyze:** summarize C/N0, AGC, cellular RSRP, sensor magnitude, GNSS-domain relationships, event timing, freshness, sequence gaps and GPS L1 C/A pseudorange derivation outcomes.
+- **Inspect:** show bounded, persisted-window summaries for sensor, cellular and timeline observations; unavailable values remain explicit and the panels neither start collection nor make health/integrity claims.
+- **Review Fusion evidence:** project one committed Fusion window into a versioned tensor and show separate rule-advisory, model-readiness and possible-error panels. Neural inference remains unavailable and the advisory never changes navigation outputs.
 - **Predict:** ingest orbit catalog records on explicit request, propagate supported orbital elements through SGP4/SDP4, and transform satellite state to observer-relative azimuth/elevation/range.
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
 - **Explore:** import a user-selected GNSSLogger Raw CSV into Neural Lab and display aggregate validation statistics. This is local, read-only intake—not model training or inference.
@@ -66,7 +68,9 @@ See [Numerical pipelines and equations](docs/computation/NUMERICAL_PIPELINES.md)
 
 ## Neural networks and Neural Lab
 
-The public app's Neural Lab currently implements **GNSSLogger Raw CSV parsing and aggregate-only summaries**. It does not contain model weights, a LiteRT interpreter, an inference backend or a training pipeline.
+The public app's Neural Lab currently implements **GNSSLogger Raw CSV parsing and aggregate-only summaries**. Its intake is embedded in the Fusion workspace but remains separate from the live Fusion tensor. Fusion exposes a deterministic, evidence-gated rule advisory and separate panels for model readiness and known error sources; this is not neural inference, and no accuracy or numeric error probability is claimed.
+
+The app does not contain model weights, a LiteRT interpreter, an inference backend or a training pipeline.
 
 The repository also contains a fail-closed GNSS ML policy seam (`analysis/ml/GnssMlPolicy`) with model identity, feature-schema hash, uncertainty and correction guardrails. No production model is wired to that seam. The default mode is OFF; SHADOW preserves the legacy value. ACTIVE is a guarded policy branch, not evidence that an active model is shipped.
 

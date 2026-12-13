@@ -26,8 +26,7 @@ data class FusionBundleValidation(
  * features and references to raw observation IDs, never raw Wi-Fi/BLE identities.
  */
 object FusionAnalysisBundleExporter {
-    const val SCHEMA_VERSION = "fusion-bundle/2"
-    private const val MAX_ASSISTANCE_DETAIL_CHARS = 300
+    const val SCHEMA_VERSION = "fusion-bundle/3"
 
     fun writeZip(
         outputFile: File,
@@ -72,7 +71,6 @@ object FusionAnalysisBundleExporter {
             .put("truncatedAssociationCount", snapshot.truncatedAssociationsCount)
             .put("outlierCount", snapshot.outlierCandidates.size)
             .put("findingCount", snapshot.findings.size)
-            .put("assistanceRequestCount", snapshot.assistanceRequests.size)
             .put("redactionPolicy", "SSID_BSSID_BLE_ADDRESS_NAME_RAW_MANUFACTURER_BYTES_OMITTED")
             .put("rawObservationsIncluded", false)
             .toString()
@@ -108,15 +106,6 @@ object FusionAnalysisBundleExporter {
                     .put("state", source.state))
             }
         }.toString()
-        contents["assistance_requests.csv"] = csv(
-            listOf("observationId", "sequenceNumber", "attemptedAtUtcMs", "command", "status", "providerReturnValue", "detail", "outcomeVerified"),
-            snapshot.assistanceRequests.map {
-                listOf(
-                    it.observationId, it.sequenceNumber, it.attemptedAtUtcMs ?: "", it.command, it.status,
-                    it.providerReturnValue?.toString() ?: "", it.detail.take(MAX_ASSISTANCE_DETAIL_CHARS), false
-                )
-            }
-        )
         contents["findings.json"] = JSONArray().apply {
             snapshot.findings.forEach { finding ->
                 put(JSONObject()
@@ -134,8 +123,7 @@ object FusionAnalysisBundleExporter {
             "associations" to snapshot.temporalAssociations.size,
             "outliers" to snapshot.outlierCandidates.size,
             "sources" to snapshot.sourceSummaries.size,
-            "findings" to snapshot.findings.size,
-            "assistanceRequests" to snapshot.assistanceRequests.size
+            "findings" to snapshot.findings.size
         )
         contents["integrity.json"] = JSONObject()
             .put("hashAlgorithm", "SHA-256")
@@ -177,7 +165,7 @@ object FusionAnalysisBundleExporter {
                 }
                 val required = listOf(
                     "manifest.json", "features.csv", "associations.csv", "outliers.csv",
-                    "sources.json", "findings.json", "assistance_requests.csv", "integrity.json"
+                    "sources.json", "findings.json", "integrity.json"
                 )
                 required.filterNot(contents::containsKey).forEach { errors += "missing required entry: $it" }
 
@@ -208,13 +196,11 @@ object FusionAnalysisBundleExporter {
                 val outliers = contents["outliers.csv"].orEmpty().let(::csvDataRowCount)
                 val sources = contents["sources.json"]?.let { runCatching { JSONArray(it).length() }.getOrNull() } ?: 0
                 val findings = contents["findings.json"]?.let { runCatching { JSONArray(it).length() }.getOrNull() } ?: 0
-                val assistanceRequests = contents["assistance_requests.csv"].orEmpty().let(::csvDataRowCount)
                 actualCounts["features"] = features
                 actualCounts["associations"] = associations
                 actualCounts["outliers"] = outliers
                 actualCounts["sources"] = sources
                 actualCounts["findings"] = findings
-                actualCounts["assistanceRequests"] = assistanceRequests
 
                 val declaredCounts = integrity?.optJSONObject("rowCounts")
                 actualCounts.forEach { (name, count) ->
@@ -253,8 +239,7 @@ object FusionAnalysisBundleExporter {
                         "featureCount" to features,
                         "associationCount" to associations,
                         "outlierCount" to outliers,
-                        "findingCount" to findings,
-                        "assistanceRequestCount" to assistanceRequests
+                        "findingCount" to findings
                     )
                     manifestCounts.forEach { (field, actual) ->
                         if (manifest.optInt(field, -1) != actual) errors += "manifest count mismatch for $field"

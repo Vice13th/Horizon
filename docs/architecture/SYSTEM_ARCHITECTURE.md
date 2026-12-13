@@ -5,7 +5,7 @@
 
 ## 1. System responsibilities
 
-Horizon combines an Android observation application, deterministic analysis modules, an orbital prediction subsystem, an optional ESP32 serial coprocessor and a bounded Neural Lab intake feature.
+Horizon combines an Android observation application, deterministic analysis modules, an orbital prediction subsystem, an optional ESP32 serial coprocessor and a bounded Neural Lab intake feature integrated into the Fusion observatory.
 
 The central design rule is to preserve the distinction between:
 - **observed evidence** (receiver callbacks and sensor/radio observations),
@@ -117,13 +117,13 @@ The 2026-12-09 Galileo diagnostic path adds I/NAV CRC, typed CED assembly and re
 
 The 2026-12-13 diagnostic foundations add pure raw identity discovery and navigation telemetry, a fail-closed single-constellation SPP input bridge, reference-week Galileo ECEF-to-ENU geometry and sequence diagnostics, and a numerical WLS state with one receiver clock per represented constellation. These additions are not wired into the live UI/session/export pipeline. Multiple clock states alone do not perform time-system conversion or qualify mixed-signal inputs. See the [current validation receipt](../GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
-## 7. Neural Lab boundary
+## 7. Fusion and neural decision observatory
 
-The public `:neural-lab` module contains a bounded streaming parser for user-selected GNSSLogger Raw CSV and a Compose summary panel. It reports row counts, constellation/SVID counts, C/N0 summary and a bounded sample of parse issues. It does not retain the selected source URI or raw rows.
+Fusion remains the primary committed-session analysis module. Its screen also hosts the neural intake and decision observatories; the previous route ID remains a compatibility alias to Fusion rather than a separate screen. The bounded GNSSLogger import reports aggregate counts and C/N0 but is not mixed into the live committed-window tensor.
 
-The `:neural-lab-contracts` module defines the parser's immutable result types and Android constellation/SVID validation. It is not a neural inference contract.
+`FusionDecisionTensor` projects one immutable committed Fusion window into a fixed, versioned set of normalized numeric channels with an explicit missing-feature mask, feature-spec hash, and window identity. Stale and untrusted features are excluded; absent channels use a zero placeholder only when their missing bit is set. This tensor is an input contract, not a model result.
 
-A separate `GnssMlPolicy` seam exists under `app/analysis/ml`. It validates model/feature hashes, input shape, missing masks, finite outputs, uncertainty and confidence guardrails. It defaults to OFF; SHADOW cannot change the legacy value. No model backend, model asset or runtime call site is wired in this public source. See [Neural Lab and ML status](../neural-lab/README.md).
+The integrated decision panels emit rule-based advisory labels and explicit abstentions. Model accuracy and numeric error bounds are marked unavailable. No validated neural backend/model asset, labeled holdout set, or calibration receipt is wired into the public source; inference and corrections are not performed. CSV import remains separate evidence. See [Neural Lab and ML status](../neural-lab/README.md).
 
 ## 8. ESP32 USB serial boundary
 

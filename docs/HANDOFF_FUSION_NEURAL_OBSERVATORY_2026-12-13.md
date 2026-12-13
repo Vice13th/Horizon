@@ -1,0 +1,80 @@
+# Fusion and Neural Observatory handoff
+
+**Snapshot date:** 2026-12-13
+**Repository:** `Vice13th/Horizon`
+**Working branch:** `vice13th-horizon-task`
+**Application:** `horizon.observatory.v2.debug`, version `2.0.0-alpha.2` (versionCode 3)
+
+## Scope and implementation status
+
+This work keeps Horizon usable as a standalone Android observatory; no external board is required. Firmware and ESP32 behavior were not changed.
+
+- Removed Horizon-managed PSDS/assistance requests, including the controller/policy, Android permission, service events, Fusion findings, and export fields. Native Android GNSS observation callbacks remain. The Fusion bundle schema is v3.
+- Added the Fusion/Neural Lab shared workspace. The legacy Neural Lab route opens Fusion, while user-selected GNSSLogger CSV aggregates remain visibly separate from the live Fusion evidence.
+- Added the stable `horizon-fusion-decision/1` eight-channel projection for one committed Fusion window. It excludes stale/untrusted feature evidence, carries a missing-channel mask and feature-spec hash, and is not a neural model input in production.
+- Added distinct decision, model-accuracy/calibration, and possible-error panels. Decisions are rule-based and explicitly abstain or request review; the app does not claim model inference, accuracy, numeric error probability, normality, or navigation corrections.
+- Added bounded Sensors, Cellular, and Timeline telemetry summaries, reason-coded GNSS observed-data diagnostics, and a deterministic internal decision-log formatter.
+- Refreshed API, data-contract, architecture, status, traceability, changelog, and navigation documentation. This handoff is the consolidated engineering status and remaining-work index.
+
+No validated model asset/runtime, labeled training/evaluation data, measured model accuracy, or calibrated error probability is available. The feature is diagnostic/advisory only.
+
+## Build and device receipt
+
+The first combined test/build attempt compiled Kotlin and assembled a debug APK, then failed in the app JVM tests. Five `FusionDecisionTensorTest` cases exposed a mismatch between the seven named feature channels and the eighth fresh-source-fraction channel. Three route tests still expected the old Neural Lab-to-Science navigation. The source invariant and route expectations have since been corrected.
+
+| Gate | Current evidence |
+|---|---|
+| Targeted regression tests | Passed after correcting the eight-channel invariant and Neural Lab route expectations |
+| Combined JVM suites | 821 total: app 789 (3 skipped), OrbitCore bridge 13, Neural Lab contracts 4, Neural Lab 15; 818 passed, 0 failures, 0 errors |
+| Propagation contract | `NO-SOURCE`; excluded from the test count |
+| Final APK assembly | `:app:assemblePrimaryDebug` passed |
+| Final APK | `app/build/outputs/apk/primary/debug/app-primary-debug.apk`, 12,875,931 bytes |
+| SHA-256 | `DE7489CBF6CB3A2E243069BCA7455FB3B4ADB35711B322F712A050CB9A4C8491` |
+| Handset install and launch | `adb install -r` succeeded; `MainActivity` reached `ResumedActivity`, process remained present, and no fatal/AndroidRuntime signature appeared in that process's log |
+| Device | Samsung SM-A075F, Android 17 / API 37 |
+| App data | Preserved; no uninstall or app-data clear |
+| PSDS permission absence | `ACCESS_LOCATION_EXTRA_COMMANDS` absent from both final APK manifest and installed package |
+| Android instrumentation | `ExportEngineFailureCleanupInstrumentedTest`: 2 tests passed on SM-A075F / Android 17 |
+| Repository checks | Repository quality passed (522 tracked files, 50 active Markdown files, no failures/warnings); `git diff --check` passed |
+| Android lint | `:app:lintPrimaryDebug` passed; 52 warnings, 4 hints, 0 errors |
+| Firmware | Not changed or tested as part of this work |
+
+This handset verification is an install/launch smoke test, not a new GNSS recording or scientific acceptance run. The debug APK is not a production release.
+
+The full test gate is:
+
+```powershell
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest --no-daemon --max-workers=1 --no-parallel --console=plain
+.\gradlew.bat :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel --console=plain
+```
+
+`:propagation-contract:test` is currently `NO-SOURCE`; do not count it as a passed suite. Then run `.\tools\CHECK_REPOSITORY_QUALITY.ps1` and `git diff --check`.
+
+## GitHub publication
+
+- Horizon changes belong on the existing draft Galileo/GNSS workstream PR, `Vice13th/Horizon#5`; keep it draft and do not merge before the remaining scientific gates close.
+- The VICE13TH LABS GitHub Pages site is `Vice13th/Vicelabs`, published at <https://vice13th.github.io/Vicelabs/>. Its Horizon card currently needs to reflect that the source is public, link to the repository, and remove claims that could be read as end-to-end app-derived PVT or verified neural inference.
+- Synchronize only evidence verified against the final source and handset APK. Do not publish a stale APK hash, claim the app is production-ready, or claim scientific acceptance from a build or acquisition smoke test.
+
+## Remaining work, in priority order
+
+| Priority | Work | Acceptance evidence |
+|---|---|---|
+| P0 | Complete the final test/build gate, install the exact resulting APK on the connected handset, launch it, and verify process/crash and permission state without clearing app data. | Passing module gate, APK identity/hash, `adb install -r` result, package permission check, and bounded post-launch log review. |
+| P1 | Exercise the Fusion workspace on-device: commit a Fusion window, inspect the decision/accuracy/error panels, and import a user-selected GNSSLogger CSV. Confirm imported aggregates stay separate from the live tensor and unavailable/model-not-evaluated states are explicit. | Device walkthrough with screenshots/log evidence and no false model-accuracy claim. |
+| P1 | Validate the bounded Sensors, Cellular and Timeline panels against persisted observations, including empty/stale/partial windows. Validate GNSS observed-diagnostic export and decision-log formatting against the same source records. | Focused unit/instrumentation tests and device evidence for bounded windows and explicit unavailable states. |
+| P1 | Finish GNSS scientific qualification: independently anchor GST, replay real Galileo captures through decoding/week association/propagation, and compare the numerical chain against an independent implementation and reference data. | Reproducible capture provenance, time-scale uncertainty, rollover/loss/reordering cases, and quantified residuals. |
+| P1 | Complete the raw GNSS → signal-specific pseudorange → trusted satellite state → correction → SPP/PVT path. Keep GPS L1 C/A support distinct from Galileo/BeiDou/GLONASS until each signal, bias, time-scale and frame contract is qualified. | Independent truth comparison with availability/error metrics, device/route splits, and explicit abstentions for unsupported or incompatible inputs. |
+| P2 | Qualify orbital identity and propagation accuracy against independent fixtures, especially the documented deep-space reference deviation. Keep measured GNSS geometry distinct from catalog predictions. | Versioned fixture provenance, cross-implementation comparisons, and bounded accuracy claims. |
+| P2 | Complete Neural Lab data licensing/provenance, label quality, grouped device splits, leakage checks, calibration, OOD and cross-device evaluation before selecting a runtime or shipping a model. | A reproducible holdout report and validated model/runtime receipt; otherwise preserve inference as unavailable. |
+| P2 | Run Android instrumentation and failure/cancellation tests for export, Room, service lifecycle, and supported Android versions, including API 26–28. | Targeted instrumentation results and recovery evidence; a JVM test is not a substitute. |
+| P3 | Complete privacy/security review, migration/release checks, production signing, and release qualification. | Signed release pipeline and documented privacy, compatibility, and rollback acceptance. |
+| Deferred | ESP32/Arduino, USB-Host/OTG and board protocol qualification. | Do not begin until the standalone Android and scientific work is prioritized; keep this path independent of current GNSS functionality. |
+
+## Non-claims
+
+- The decision tensor is not trained-model inference; the rule outcome is not a GNSS fault classifier.
+- `NO_RULE_TRIGGERED` does not mean normality, no interference, or a valid position.
+- Receiver-reported GNSS acquisition and Android provider SV counts are not independently validated PVT or accuracy.
+- A successful APK build/install does not qualify navigation science, RF performance, release signing, or attached-board operation.
+- The debug APK is for development and testing only.

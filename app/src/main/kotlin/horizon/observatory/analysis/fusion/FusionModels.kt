@@ -110,17 +110,6 @@ data class FusionFinding(
     val limitations: List<String> = emptyList()
 )
 
-data class FusionAssistanceRequestEvent(
-    val observationId: Long,
-    val sequenceNumber: Long,
-    val attemptedAtUtcMs: Long?,
-    val command: String,
-    val status: String,
-    val providerReturnValue: Boolean?,
-    val detail: String,
-    val outcomeVerified: Boolean = false
-)
-
 data class FusionAnalysisSnapshot(
     val features: List<FusionFeatureValue>,
     val sourceSummaries: List<FusionSourceSummary>,
@@ -128,6 +117,5 @@ data class FusionAnalysisSnapshot(
     val outlierCandidates: List<FusionOutlierCandidate>,
     val findings: List<FusionFinding>,
     val truncatedAssociationsCount: Int = 0,
-    val algorithmVersion: String = "fusion-core/1",
-    val assistanceRequests: List<FusionAssistanceRequestEvent> = emptyList()
+    val algorithmVersion: String = "fusion-core/1"
 )

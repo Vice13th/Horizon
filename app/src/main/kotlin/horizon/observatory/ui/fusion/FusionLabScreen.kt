@@ -52,8 +52,13 @@ import horizon.observatory.analysis.fusion.FusionDashboardPanelModelMapper
 import horizon.observatory.analysis.fusion.FusionPrimaryProcessingEnvelope
 import horizon.observatory.analysis.fusion.FusionReceiverFix
 import horizon.observatory.analysis.fusion.FusionFinding
+import horizon.observatory.analysis.ml.FusionDecisionPolicy
+import horizon.observatory.analysis.ml.FusionDecisionOutcome
+import horizon.observatory.analysis.ml.FusionDecisionTensor
 import horizon.observatory.domain.coordinate.CoordinatePayload
 import horizon.observatory.domain.coordinate.CoordinateDistance
+import horizon.neurallab.contracts.GnssLoggerImportSummary
+import horizon.neurallab.ui.NeuralLabImportPanel
 import java.util.Locale
 
 @Composable
@@ -77,12 +82,10 @@ fun FusionLabScreen(
     navigationOverlayEnabled: Boolean,
     continuityActive: Boolean,
     onToggleNavigationOverlay: (Boolean) -> Unit,
-    automaticAssistanceRefreshEnabled: Boolean,
-    assistanceRequestStatus: String,
-    assistanceRequestInProgress: Boolean,
-    assistanceRequestLastAttemptUtc: String,
-    onToggleAutomaticAssistanceRefresh: (Boolean) -> Unit,
-    onRequestAssistanceRefresh: () -> Unit,
+    neuralLabImporting: Boolean,
+    neuralLabImportSummary: GnssLoggerImportSummary?,
+    neuralLabImportError: String?,
+    onImportGnssLogger: () -> Unit,
     onRequestWifiPermissions: () -> Unit,
     onRequestBlePermissions: () -> Unit,
     onStartRadioScan: () -> Unit,
@@ -100,6 +103,12 @@ fun FusionLabScreen(
     val snapshotAvailable = primaryEnvelope?.fusionSnapshot != null
     val analysisWindowCount = primaryEnvelope?.observationCount ?: 0
     val providerFix = primaryEnvelope?.providerFix
+    val decisionTensor = remember(snapshot, primaryEnvelope?.windowVersion) {
+        FusionDecisionTensor.build(snapshot, primaryEnvelope?.windowVersion ?: "NO_COMMITTED_WINDOW")
+    }
+    val decisionAssessment = remember(snapshot, decisionTensor) {
+        FusionDecisionPolicy.assess(snapshot, decisionTensor)
+    }
     val dashboardModel = remember(
         primaryEnvelope,
         emptySnapshot,
@@ -336,42 +345,6 @@ fun FusionLabScreen(
         }
 
         item {
-            FusionCard(title = "PSDS PROVIDER REQUEST // STATUS & LIMITATIONS", fixedHeight = 232.dp) {
-                Text(
-                    "Activation asks Android's GPS provider to execute a provider-specific PSDS assistance command. Device/OEM behavior varies; this app cannot observe whether network traffic occurs or whether assistance is downloaded, injected, or later used.",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Automatic request at the next user-started recording")
-                        Text("Automatic mode is opt-in for this app session and attempts at most once at a user-started recording start. The opt-in resets after a full app relaunch. Manual and automatic requests share a persisted 30-minute cooldown. No periodic polling. It does not guarantee a faster first fix or improved accuracy.", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Switch(checked = automaticAssistanceRefreshEnabled, onCheckedChange = onToggleAutomaticAssistanceRefresh)
-                }
-                Button(
-                    onClick = onRequestAssistanceRefresh,
-                    enabled = !assistanceRequestInProgress,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (assistanceRequestInProgress) "DISPATCHING PSDS REQUEST…" else "SEND PSDS PROVIDER REQUEST")
-                }
-                Text(
-                    if (assistanceRequestInProgress) "Dispatch state: IN PROGRESS"
-                    else "Dispatch state: IDLE",
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Text("Last attempt (UTC): $assistanceRequestLastAttemptUtc", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                Text(assistanceRequestStatus, style = MaterialTheme.typography.bodySmall)
-                Text(
-                    "Provider return Boolean is not proof of success. Android exposes no general public receipt confirming that assistance data was downloaded, injected, or used. This action does not clear aiding data.",
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-        }
-
-        item {
             FusionCard(title = "RECEIVER COORDINATES // OBSERVED VS USER CONTEXT", fixedHeight = 240.dp) {
                 // These values are retained with the committed envelope; never read the newer request window.
                 val currentFixLatitude = providerFix?.latitude
@@ -524,6 +497,79 @@ fun FusionLabScreen(
                 Text("Offline re-analysis runner and external benchmark adapters are not yet implemented.")
                 Text("Current validation scope: deterministic JVM tests, feature extraction, time-domain exclusion and robust-statistic behavior.")
                 Text("Before any learned model: hold out collection sessions/devices/sites, measure event-level false alarms and detection delay, check calibration under missing modalities, and profile p95 latency/memory/battery.")
+            }
+        }
+
+        item {
+            FusionCard(title = "F6 · NEURAL DECISION OBSERVATORY // ADVISORY OUTPUT") {
+                Text(
+                    "Decision label: ${decisionAssessment.outcome.name.replace('_', ' ')}",
+                    fontWeight = FontWeight.Bold
+                )
+                Text(decisionAssessment.explanation)
+                Text(
+                    "Evidence window: ${decisionTensor.windowVersion} · channels=${decisionTensor.availableChannelCount}/8 · trusted fresh features=${decisionTensor.freshFeatureCount} · fresh sources=${decisionTensor.freshSourceCount}/${decisionTensor.sourceCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (decisionAssessment.reasons.isNotEmpty()) {
+                    Text(
+                        "Decision reasons: ${decisionAssessment.reasons.joinToString()}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "This is a separated advisory projection of the committed Fusion window. It does not alter receiver fixes, acquisition, or navigation outputs.",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+
+        item {
+            FusionCard(title = "F7 · MODEL ACCURACY // CALIBRATION STATUS") {
+                Text("Neural model: ${decisionAssessment.neuralModelStatus}")
+                Text("Inference performed: NO · model correction applied: NO")
+                Text(
+                    "Accuracy, precision/recall, false-alarm rate, calibration error and cross-device generalization: NOT MEASURED. No validated model weights, inference runtime, labeled holdout set or calibration receipt is available in this app build.",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        item {
+            FusionCard(title = "F8 · POSSIBLE ERRORS // LIMITATIONS") {
+                Text(
+                    "ERROR / REVIEW STATUS: ${if (decisionAssessment.outcome == FusionDecisionOutcome.REVIEW_REQUIRED) "REVIEW TRIGGERED" else "NO CALIBRATED ERROR ESTIMATE"}",
+                    fontWeight = FontWeight.Bold,
+                    color = if (decisionAssessment.outcome == FusionDecisionOutcome.REVIEW_REQUIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
+                Text("Potential error sources: multipath/NLOS, RF interference, antenna/device differences, receiver-clock effects, stale or missing modalities, Android callback/radio throttling, and uncalibrated source metrics.")
+                Text(
+                    "Current diagnostic flags: ${snapshot.outlierCandidates.size} outlier candidate(s) · ${snapshot.findings.count { it.severity.equals("WARNING", ignoreCase = true) }} warning finding(s)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    "Missing tensor channels: ${java.lang.Long.bitCount(decisionTensor.missingMask)} · sources not fresh: ${decisionTensor.sourceCount - decisionTensor.freshSourceCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    "No numeric error bound, position accuracy, confidence interval or probability of error is available. A review label is not a diagnosis; an empty findings list is not proof of normal operation.",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        item {
+            FusionCard(title = "F9 · NEURAL LAB INTAKE // RESEARCH CONTEXT") {
+                Text("Imported CSV evidence is not mixed into the live Fusion decision window.")
+                NeuralLabImportPanel(
+                    isImporting = neuralLabImporting,
+                    summary = neuralLabImportSummary,
+                    errorMessage = neuralLabImportError,
+                    onImport = onImportGnssLogger
+                )
             }
         }
 

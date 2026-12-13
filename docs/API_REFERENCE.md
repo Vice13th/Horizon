@@ -165,7 +165,7 @@ Sources:
 
 FusionEnginePort.analyze(observations, nowMonotonicNs) returns FusionAnalysisSnapshot.
 
-The snapshot contains typed feature values, per-source summaries, temporal associations, outlier candidates, findings and assistance-request records. Associations indicate temporal proximity, not causation. Outliers are candidate deviations, not fault diagnoses. The engine is deterministic and does not estimate a shared physical navigation state.
+The snapshot contains typed feature values, per-source summaries, temporal associations, outlier candidates and findings. Associations indicate temporal proximity, not causation. Outliers are candidate deviations, not fault diagnoses. The engine is deterministic and does not estimate a shared physical navigation state.
 
 Defaults in the current implementation:
 - association tolerance: 500 ms;
@@ -202,11 +202,19 @@ The bridge deliberately has no compile-time OrbitCore class references. It refle
 Sources:
 - neural-lab/.../GnssLoggerRawCsvParser.kt
 - neural-lab-contracts/.../GnssLoggerImportModels.kt
-- neural-lab/.../NeuralLabScreen.kt
+- neural-lab/.../NeuralLabScreen.kt (`NeuralLabImportPanel`)
 
 GnssLoggerRawCsvParser.parse(input) streams a selected Raw CSV and returns an aggregate GnssLoggerImportSummary. The caller owns the stream. Raw rows and document URI are not retained by the parser.
 
-The app-side GnssMlPolicy is a separate fail-closed seam (analysis/ml/GnssMlPolicy.kt). Its GnssMlInferencePort is an interface only; repository search finds no production constructor/call site or packaged model. Default mode is OFF. Do not treat the interface as an active model runtime.
+`FusionDecisionTensor.build(snapshot, windowVersion)` (analysis/ml/FusionDecisionTensor.kt) creates a deterministic, fixed-order, normalized input vector with explicit missing bits and a SHA-256 feature-spec identity. Only fresh, trusted evidence is admitted. `FusionDecisionPolicy.assess` emits a bounded rule advisory and explicitly reports that neural inference is unavailable; it never applies a correction.
+
+The integrated UI shows that advisory separately from the main Fusion panels, with model accuracy/calibration and possible-error limitations called out. The app-side GnssMlPolicy remains a fail-closed seam; its GnssMlInferencePort has no production constructor/call site or packaged model. Do not treat it or the tensor as an active model runtime.
+
+## 6a. Local observatory telemetry and event summaries
+
+`LocalTelemetryPanelModel.sensors`, `cellular`, and `timeline` produce bounded display summaries from the persisted observation rows supplied by the caller. Each operation requires a positive row limit. Sensor and timeline ages use monotonic timestamps only; missing or incompatible values remain `UNAVAILABLE` or `CLOCK MISMATCH`. These functions do not start collection or make health/integrity judgments.
+
+`DecisionLogFormatter` reads only persisted `SYSTEM_EVENT` and `ERROR_EVENT` fields. `summarize` counts recorded resilience states, transitions, trust actions and reason codes; `format` exposes a bounded display summary for one event. The output describes recorded decisions, not their cause or scientific validity.
 
 ## 7. USB serial API
 
@@ -232,6 +240,8 @@ Sources:
 `GnssCorrelationSpool` is an internal Android-SQLite adapter. It stores parsed status/raw/navigation/antenna records, correlated evidence, latest-per-satellite evidence and incremental summaries in indexed tables. Its cursor APIs return pages of at most 256 rows. It is not a public persistence API and its schema is temporary implementation detail.
 
 `GnssDomainSnapshotJsonWriter.write(file, spool)` serializes the GNSS snapshot from spool pages; the existing snapshot overload remains available as the in-memory reference writer. Satellite evidence CSV and antenna JSON are also streamed from the spool. The archive verifier performs disk-backed readback, member checksum, row-count and SQLite checks before publication.
+
+`gnss_observed_diagnostics.json` is generated from persisted `GNSS_STATUS` and `GNSS_NAVIGATION_MESSAGE` rows. It records raw identity values, unknown-identity signatures, mapping state and navigation telemetry with `OBSERVED` / `diagnosticOnly` labels. It does not claim callback completeness, navigation authentication, PVT suitability, position accuracy, or integrity.
 
 The exporter is lossless relative to the persisted Room session when parity checks pass; it cannot recover callbacks rejected before Room. See [Bounded export pipeline](EXPORT_PIPELINE.md) for measured evidence and explicit limits.
 

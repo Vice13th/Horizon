@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -104,6 +105,29 @@ class ObservationDaoRecentSnapshotInstrumentedTest {
         }
         val repository = horizon.observatory.storage.repository.SessionRepositoryImpl(db.sessionDao(), dao)
         assertEquals(listOf(3L, 4L, 5L), repository.getRecentObservationsSnapshot(sessionId, 3).map { it.sequenceNumber })
+    }
+
+    @Test
+    fun persistedLogQueryKeepsEventsIndependentOfRawWindowAndCapsAtNewestLimit() = runBlocking {
+        val dao = db.observationDao()
+        val sessionId = "independent-log-session"
+        insertSession(sessionId)
+        repeat(240) { index ->
+            insertObservation(dao, sessionId, (index + 1).toLong(), "SYSTEM_EVENT", null)
+        }
+        repeat(600) { index ->
+            insertObservation(dao, sessionId, (index + 241).toLong(), "GNSS_RAW_MEASUREMENT", null)
+        }
+
+        val repository = horizon.observatory.storage.repository.SessionRepositoryImpl(db.sessionDao(), dao)
+        val recentAnalysisWindow = repository.getRecentObservationsSnapshot(sessionId, 512)
+        val persistedLogEvents = repository.observeRecentLogEvents(sessionId, 200).first()
+
+        assertEquals(512, recentAnalysisWindow.size)
+        assertEquals(0, recentAnalysisWindow.count { it.type == "SYSTEM_EVENT" })
+        assertEquals(200, persistedLogEvents.size)
+        assertEquals((41L..240L).toList(), persistedLogEvents.map { it.sequenceNumber })
+        assertEquals(setOf("SYSTEM_EVENT"), persistedLogEvents.map { it.type }.toSet())
     }
 
     @Test

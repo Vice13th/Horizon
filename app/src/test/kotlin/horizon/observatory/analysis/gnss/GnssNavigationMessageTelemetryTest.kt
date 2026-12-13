@@ -62,6 +62,25 @@ class GnssNavigationMessageTelemetryTest {
         assertEquals("UNKNOWN_TYPE_0x7FFE", streams.getValue(0x7ffe).formatLabel)
     }
 
+    @Test
+    fun incrementalAccumulatorMatchesListBasedSummary() {
+        val good = crcQualifiedGalileoPage(wordType = 5, week = 4095, tow = 604_799)
+        val unknownType = JSONObject(good).put("type", 0x7ffe).toString()
+        val records = listOf(
+            NavigationStreamRecord("two", 8_000_000_000L, good),
+            NavigationStreamRecord("one", 4_000_000_000L, unknownType),
+            NavigationStreamRecord("one", 1_000_000_000L, good),
+            NavigationStreamRecord("one", -1L, good),
+            NavigationStreamRecord("one", null, """not-json"""),
+            NavigationStreamRecord("one", 7_000_000_000L, good)
+        )
+
+        val accumulator = GnssNavigationMessageTelemetry.Accumulator()
+        records.forEach(accumulator::append)
+
+        assertEquals(GnssNavigationMessageTelemetry.summarize(records), accumulator.finish())
+    }
+
     private fun crcQualifiedGalileoPage(wordType: Int, week: Int?, tow: Int): String {
         val bytes = ByteArray(29)
         fun setBit(offset: Int, value: Int) {

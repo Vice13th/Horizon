@@ -10,6 +10,7 @@ Read the capability status first, then use the engineering references for implem
 | [Module/API reference](API_REFERENCE.md) | Gradle module graph, interfaces, primary entry points and dependency boundaries |
 | [Data contracts](DATA_CONTRACTS.md) | DTO fields, Room entities, timestamp domains, units, provenance and compatibility |
 | [Bounded export pipeline](EXPORT_PIPELINE.md) | SQLite spool architecture, correlation semantics, archive parity, device measurements and acquisition-loss limits |
+| [Local telemetry panels](LOCAL_TELEMETRY_PANELS.md) | Bounded Sensors, Cellular and Timeline summaries and their evidence limits |
 | [State machines and protocols](STATE_MACHINES.md) | Session/service transitions, analysis generations, USB connection and frame protocol |
 | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) | GNSS timing, pseudorange, WLS, Fusion statistics and orbit geometry |
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
@@ -21,6 +22,7 @@ Read the capability status first, then use the engineering references for implem
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
 | [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) | Staged, evidence-gated roadmap for the five supplied Horizon engineering workstreams |
+| [Fusion and Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) | Current implementation receipt, handset/build status and prioritized remaining engineering gates |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
 ## Current Galileo and GNSS validation
