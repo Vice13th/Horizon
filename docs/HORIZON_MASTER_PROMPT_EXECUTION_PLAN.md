@@ -115,3 +115,4 @@ The attached master-prompt DOCX was extracted locally to a git-ignored `.firecra
 - Device: Samsung SM-A075F, Android 17 / API 37. The APK installed with `adb install -r`, the app launched and remained in the foreground, and no fatal process log signature was observed. Existing app data was preserved.
 - Permissions: `ACCESS_LOCATION_EXTRA_COMMANDS` is absent from both the built APK and installed package.
 - Scope: this is a build/install/launch check, not a fresh GNSS session, PVT validation, or scientific acceptance. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for remaining gates.
+- Publication: Horizon changes and evidence are on draft PR [#5](https://github.com/Vice13th/Horizon/pull/5). The VICE13TH LABS landing-page refresh was merged in [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13) and live-scrape checked at <https://vice13th.github.io/Vicelabs/>.

@@ -52,8 +52,8 @@ The full test gate is:
 
 ## GitHub publication
 
-- Horizon changes belong on the existing draft Galileo/GNSS workstream PR, `Vice13th/Horizon#5`; keep it draft and do not merge before the remaining scientific gates close.
-- The VICE13TH LABS GitHub Pages site is `Vice13th/Vicelabs`, published at <https://vice13th.github.io/Vicelabs/>. Its Horizon card currently needs to reflect that the source is public, link to the repository, and remove claims that could be read as end-to-end app-derived PVT or verified neural inference.
+- Horizon changes are published to the existing draft Galileo/GNSS workstream PR, [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5); keep it draft and do not merge before the remaining scientific gates close. CI was still running when this handoff was prepared.
+- The VICE13TH LABS landing-page update was merged through [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13), and the live page <https://vice13th.github.io/Vicelabs/> was checked after publication. The Horizon card now links to the public source and current capability status, and explicitly avoids app-derived PVT, neural-inference, and model-accuracy claims.
 - Synchronize only evidence verified against the final source and handset APK. Do not publish a stale APK hash, claim the app is production-ready, or claim scientific acceptance from a build or acquisition smoke test.
 
 ## Remaining work, in priority order

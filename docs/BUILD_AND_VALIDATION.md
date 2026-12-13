@@ -212,3 +212,5 @@ The integrated Fusion/Neural Lab workspace, decision tensor, telemetry panels an
 | Process and permissions | App process remained present; no fatal process log signature; `ACCESS_LOCATION_EXTRA_COMMANDS` absent from APK and installed package | Bounded install/launch check |
 
 The handset check did not start a new GNSS session and does not validate RF conditions, PVT accuracy, scientific correctness, neural inference, or board connectivity. See [Fusion/Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for the remaining-work plan and exact scope.
+
+The public VICE13TH LABS landing page was updated and published through [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13). A post-publication live scrape verified the updated Horizon card, the four-public/two-private count, the explicit PVT/model non-claims, and working repository/capability-status links. Horizon source and documentation are on the updated draft PR [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5); keep it draft pending the scientific gates.

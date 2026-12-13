@@ -8,6 +8,7 @@
 - Add bounded local telemetry summaries for recorded Sensors, Cellular and Timeline windows, plus reason-coded observed GNSS diagnostics and a stable internal decision-log formatter. Missing data remains unavailable; these panels do not start collection or assert signal health.
 - Combined JVM gate: 821 tests, 818 passed, 3 skipped, 0 failures/errors; debug APK assembly passed. The final APK was installed with `adb install -r` and launched on SM-A075F / Android 17 (API 37) without clearing app data. `ACCESS_LOCATION_EXTRA_COMMANDS` is absent from both the APK and installed package. SHA-256: `DE7489CBF6CB3A2E243069BCA7455FB3B4ADB35711B322F712A050CB9A4C8491`. This is not a PVT/scientific-accuracy validation.
 - `:app:lintPrimaryDebug` passed (52 warnings, 4 hints, 0 errors). The two focused `ExportEngineFailureCleanupInstrumentedTest` cases also passed on the connected handset; the full instrumentation suite was not run.
+- Updated the public VICE13TH LABS landing page through `Vice13th/Vicelabs#13`; a live scrape verified the Horizon card, source/status links, portfolio visibility count and capability non-claims. Horizon source/docs were pushed to the existing draft PR `Vice13th/Horizon#5`.
 
 ## 2026-12-13 - Remove provider assistance requests
 
