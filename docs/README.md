@@ -23,6 +23,7 @@ Read the capability status first, then use the engineering references for implem
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
 | [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) | Staged, evidence-gated roadmap for the five supplied Horizon engineering workstreams |
 | [Fusion and Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) | Current implementation and APK receipt, handset status, bounded-topology limits, and prioritized remaining engineering gates |
+| [Complete engineering handoff](HANDOFF_COMPLETE_2026-12-13.md) | Consolidated source scope, evidence/claim boundaries, artifact receipts, remaining work and continuation checklist |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
 ## Current Galileo and GNSS validation

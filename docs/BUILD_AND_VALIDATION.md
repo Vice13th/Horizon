@@ -224,9 +224,9 @@ The topology panel now renders at most 12 temporal edges and reports total retai
 | `FusionDashboardPanelModelsTest` | 10 tests; 0 failures/errors | Includes bounded projection, omission accounting, and missing-snapshot semantics |
 | `:app:assemblePrimaryDebug` | Passed | Development APK |
 | `:app:lintPrimaryDebug` | Passed; 52 warnings, 4 hints, 0 errors | Repository-wide lint report |
-| Latest APK | 12,875,931 bytes; SHA-256 `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7` | Built from PR head `99ce85807356f3b49cf57f7a13101a22a1ff0c64` |
+| Latest APK | 12,875,931 bytes; SHA-256 `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7` | Built from topology implementation commit `99ce85807356f3b49cf57f7a13101a22a1ff0c64`; subsequent `f655efe` and handoff changes are documentation-only |
 | ADB install/launch | Passed on SM-A075F / Android 17 (API 37); existing data preserved, app process present | No populated Fusion snapshot was available after launch, so the changed topology labels were not re-verified visually |
-| CI | Both `canonical-app` checks passed for code commit `99ce858`; documentation-only follow-up may trigger another run | Do not conflate this result with a later PR head |
+| CI | Both `canonical-app` checks passed for code commit `99ce858` and documentation-only snapshot `f655efe` | Later handoff/package metadata edits may cause another CI run |
 
 The updated source and technical handoff are on draft [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5). This display change does not alter the evidence retained in the snapshot or establish scientific correctness.
 

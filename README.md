@@ -30,6 +30,7 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - See [GNSS engineering and validation](docs/GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md), [acquisition and satellite-state checkpoint](docs/GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md) and [reproduction scripts](scripts/validation/galileo/README.md).
 - See the [five-workstream plan](docs/HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) and [current validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 - The [current Fusion/Neural Observatory handoff](docs/HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) records the latest bounded topology display: at most 12 temporal edges, with retained, display-omitted and engine-capped counts reported separately. Focused tests cover the display bound without truncating evidence or export input; populated-device presentation remains unverified. See the [validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
+- The [complete engineering handoff](docs/HANDOFF_COMPLETE_2026-12-13.md) consolidates the delivered scope, exact evidence limits, latest artifact receipt, prioritized remaining gates, and next-step checklist.
 
 ## Architecture at a glance
 
