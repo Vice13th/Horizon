@@ -58,7 +58,7 @@ This is not a production release or a scientifically qualified navigation receiv
 | Android lint | `:app:lintPrimaryDebug` passed; 52 warnings, 4 hints, 0 errors | Repository-wide lint findings. |
 | Focused connected instrumentation | 2 exporter failure-cleanup cases passed | Not the full Android instrumentation suite. |
 | Repository consistency | `tools/CHECK_REPOSITORY_QUALITY.ps1` passed: 522 tracked files, 50 active Markdown files, no failures/warnings; `git diff --check` passed | Static consistency only. |
-| GitHub CI | Both `canonical-app` checks passed for code commit `99ce858` and its documentation-only final snapshot | See PR #5 for current head/check state. PR stays draft. |
+| GitHub CI | Both `canonical-app` checks passed for code commit `99ce858` and documentation-only snapshot `e888904` | See PR #5 for the final handoff-refresh head/check state. PR stays draft. |
 | Handset install/launch | `adb install -r` and launch passed on Samsung SM-A075F / Android 17 (API 37); existing app data preserved; app process remained present | Does not validate the populated topology presentation on the updated APK. |
 | Prior handset acquisition | Short phone-native session finalized `COMPLETED`: 115 raw GNSS rows, 115 exact clock matches, 30 derived GPS L1 C/A pseudoranges, 85 abstentions, 6 clock events | Acquisition/finalization only; no coordinates or session identifier retained in docs. |
 | Prior Fusion walkthrough | `PARTIAL` window: 512 observations, 3 source summaries, 386 features, 3 findings; engine reported 6,299 omitted pairs | This observation predates the 12-edge UI bound. A user CSV was not selected/imported. |

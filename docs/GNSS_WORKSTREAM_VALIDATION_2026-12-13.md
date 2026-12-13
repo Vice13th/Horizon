@@ -118,7 +118,7 @@ This confirms the on-device route and bounded committed-result display only. It 
 
 ## Latest bounded-topology source and install receipt
 
-The topology implementation is commit `99ce85807356f3b49cf57f7a13101a22a1ff0c64`; the latest published PR #5 head at this receipt is the later documentation-only snapshot `f655efecc5be675d39b7345e521ca812a3816382` on `feature/gnss-gst-week-resolution` (PR remains draft). Both `canonical-app` checks passed for the implementation and documentation snapshot. Fusion topology presentation uses the existing 12-edge display limit and reports total retained edges, omitted-for-display edges, and engine-capped edges separately. Model tests verify that limiting the topology projection does not truncate multimodal evidence or alter export input.
+The topology implementation is commit `99ce85807356f3b49cf57f7a13101a22a1ff0c64`; the latest published PR #5 head at this receipt is the later documentation-only snapshot `e88890484be49d8c36121aac80949c60f176a8be` on `feature/gnss-gst-week-resolution` (PR remains draft). Both `canonical-app` checks passed for the implementation and documentation snapshot. Fusion topology presentation uses the existing 12-edge display limit and reports total retained edges, omitted-for-display edges, and engine-capped edges separately. Model tests verify that limiting the topology projection does not truncate multimodal evidence or alter export input.
 
 | Item | Result |
 |---|---|
@@ -128,7 +128,7 @@ The topology implementation is commit `99ce85807356f3b49cf57f7a13101a22a1ff0c64`
 | APK size / SHA-256 | 12,875,931 bytes / `D2B3A42424104F872708BA1B7FB34AEEA221440B4EE4FCB35EC6F5BA6F5FC6C7` |
 | Install and launch | `adb install -r` and app launch succeeded on SM-A075F / Android 17 (API 37); existing app data preserved and process present |
 | Populated topology UI | Not re-verified on device after this change: the latest launch had no committed Fusion snapshot. The preceding 6,299 engine-omission observation is from the earlier build and is not evidence for the updated rendering. |
-| CI | Both `canonical-app` checks passed for code commit `99ce858` and documentation-only snapshot `f655efe` |
+| CI | Both `canonical-app` checks passed for code commit `99ce858` and documentation-only snapshot `e888904` |
 
 This follow-up is a presentation bound, not a reduction in retained evidence, an analysis-engine cap change, or scientific qualification.
 

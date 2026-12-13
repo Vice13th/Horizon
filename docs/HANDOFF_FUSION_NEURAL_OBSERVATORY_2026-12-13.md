@@ -4,7 +4,7 @@
 **Repository:** `Vice13th/Horizon`
 **Published PR branch:** `feature/gnss-gst-week-resolution`
 **Topology implementation commit:** `99ce85807356f3b49cf57f7a13101a22a1ff0c64`
-**Latest published snapshot at handoff:** `f655efecc5be675d39b7345e521ca812a3816382`
+**Latest published snapshot at handoff:** `e88890484be49d8c36121aac80949c60f176a8be`
 **Application:** `horizon.observatory.v2.debug`, version `2.0.0-alpha.2` (versionCode 3)
 
 ## Scope and implementation status
@@ -55,7 +55,7 @@ The short handset session verifies acquisition and finalization behavior only; i
 - `:app:lintPrimaryDebug` passed for this source: 52 warnings, 4 hints, 0 errors.
 - The APK was installed with `adb install -r` and launched on SM-A075F / Android 17 (API 37), preserving existing app data; the app process was present after launch. This validates installation/launch, not a fresh committed Fusion-window UI walkthrough.
 - The prior Fusion handset smoke observed an engine-capped window with 6,299 omitted pairs, but it predates the 12-edge presentation change. The updated APK launch had no committed Fusion snapshot, so the exact new topology count presentation has not yet been visually verified with populated data.
-- Both `canonical-app` checks passed for code commit `99ce858` and the documentation-only snapshot `f655efe`. Keep the PR draft until remaining scientific gates are resolved.
+- Both `canonical-app` checks passed for code commit `99ce858` and documentation-only snapshot `e888904`. Keep the PR draft until remaining scientific gates are resolved.
 
 The full test gate is:
 
@@ -68,7 +68,7 @@ The full test gate is:
 
 ## GitHub publication
 
-- Horizon changes are published to the existing draft Galileo/GNSS workstream PR, [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5); keep it draft and do not merge before the remaining scientific gates close. CI passed for code commit `99ce858` and documentation snapshot `f655efe`.
+- Horizon changes are published to the existing draft Galileo/GNSS workstream PR, [Vice13th/Horizon#5](https://github.com/Vice13th/Horizon/pull/5); keep it draft and do not merge before the remaining scientific gates close. CI passed for code commit `99ce858` and documentation snapshot `e888904`.
 - The VICE13TH LABS landing-page update was merged through [Vice13th/Vicelabs#13](https://github.com/Vice13th/Vicelabs/pull/13), and the live page <https://vice13th.github.io/Vicelabs/> was checked after publication. The Horizon card now links to the public source and current capability status, and explicitly avoids app-derived PVT, neural-inference, and model-accuracy claims.
 - Synchronize only evidence verified against the final source and handset APK. Do not publish a stale APK hash, claim the app is production-ready, or claim scientific acceptance from a build or acquisition smoke test.
 
