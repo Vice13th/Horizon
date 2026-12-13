@@ -4,8 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertSame
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 
 class StreamingJsonArrayWriterTest {
     @Test
@@ -60,6 +62,28 @@ class StreamingJsonArrayWriterTest {
         val file = File.createTempFile("horizon-truncated-", ".json")
         try {
             file.writeText("""[{"sequenceNumber":1}""")
+            assertThrows(IllegalStateException::class.java) {
+                StreamingJsonArrayWriter.countObjects(file)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun propagatesSourceFailureAndPartialArrayFailsReadbackValidation() {
+        val file = File.createTempFile("horizon-failed-stream-", ".json")
+        val expectedFailure = IOException("simulated source read failure")
+        try {
+            val objects = sequence {
+                yield(JSONObject().put("sequenceNumber", 1))
+                throw expectedFailure
+            }
+
+            val actualFailure = assertThrows(IOException::class.java) {
+                StreamingJsonArrayWriter.write(file, objects)
+            }
+            assertSame(expectedFailure, actualFailure)
             assertThrows(IllegalStateException::class.java) {
                 StreamingJsonArrayWriter.countObjects(file)
             }

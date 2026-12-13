@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-13 — GNSS health, evidence telemetry, and live device verification
+
+- Added the main GNSS health/control surface, current-window signal and clock diagnostics, delivery counters, and a local read-only assistant decision log. Candidate indicators remain diagnostics; they are not spoofing/NLOS verdicts or integrity guarantees.
+- Added fixed-rate 1x sky-dome rotation with no in-dome pause/speed controls, retained touch drag and reduced-motion behavior, and synchronized live orientation with the resumed lifecycle. Device smoke inspection found no rotation-vector sensor on SM-A075F; orientation remained unavailable there.
+- Added Fusion temporal-alignment exclusion counts and snapshot telemetry for feature coverage/freshness, plus guarded deletion for completed/crash-closed sessions with Android instrumentation coverage.
+- Changed ESP32 host protocol test checks to remain active in Release builds (`NDEBUG`); Debug host build and CTest passed on this workspace.
+- Latest Android verification: 765 JVM tests passed across app (733), Neural Lab (15), Neural Lab contracts (4), and OrbitCore bridge (13); connected instrumentation reported 39 passed and 2 skipped; app/library lint and Primary Debug APK assembly passed. The two skipped tests are the existing Room migration tests.
+- Installed APK on Samsung SM-A075F / Android 17 matched the build artifact SHA-256. A foreground 82-second live session finalized with 5,289 contiguous persisted observations and exact GNSS raw/clock/status/navigation callback-to-persistence reconciliation.
+- Live evidence and limitations are recorded in [the device verification receipt](docs/verification/LIVE_GNSS_CAPTURE_2026-12-13.md) and its sanitized [machine-readable artifact](artifacts/live-gnss-capture-2026-12-13.json). The raw location-bearing session ZIP remains on the device and is not committed.
+- Material limitation: sensor callback queues rejected 12,936 of 16,378 sensor rows (78.98%) as full; the session audit counted 1,763 cross-stream source-timestamp regressions while ingestion order remained monotonic. Causes and impact require follow-up; no position accuracy, integrity, or calibrated uncertainty is claimed.
+- Existing source and documentation work in the dirty checkout was published together; no APK, raw observations, coordinates, screenshots, or local database was added to source control.
+
 ## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2
 
 - Integrated the verified TSK-039 bounded GNSS export path: 256-row keyset ingestion, private per-export SQLite spool, indexed correlation queries, cancellation-aware reads and streamed domain JSON/CSV output.

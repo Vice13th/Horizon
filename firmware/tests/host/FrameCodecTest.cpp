@@ -1,11 +1,18 @@
 #include "FrameCodec.h"
 
 #include <array>
-#include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <vector>
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        std::cerr << __FILE__ << ':' << __LINE__ << ": check failed: " #condition << std::endl; \
+        std::abort(); \
+    } \
+} while (false)
 
 using horizon::protocol::Frame;
 using horizon::protocol::FrameStreamDecoder;
@@ -20,9 +27,9 @@ std::vector<uint8_t> cobsDecodeForTest(const uint8_t* input, size_t length) {
     size_t index = 0;
     while (index < length) {
         const uint8_t code = input[index++];
-        assert(code != 0);
+        CHECK(code != 0);
         const size_t count = static_cast<size_t>(code - 1);
-        assert(index + count <= length);
+        CHECK(index + count <= length);
         output.insert(output.end(), input + index, input + index + count);
         index += count;
         if (code != 0xFF && index < length) output.push_back(0);
@@ -60,7 +67,7 @@ std::vector<uint8_t> cobsEncodeForTest(const uint8_t* input, size_t length) {
 void appendFrame(const Frame& frame, std::vector<uint8_t>& stream) {
     std::array<uint8_t, kMaxEncodedFrameBytes> encoded{};
     size_t length = 0;
-    assert(encodeFrame(frame, encoded.data(), encoded.size(), length));
+    CHECK(encodeFrame(frame, encoded.data(), encoded.size(), length));
     stream.insert(stream.end(), encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(length));
 }
 
@@ -77,7 +84,7 @@ Frame sampleFrame(uint16_t sequence, MessageType type = MessageType::Ping) {
 
 void testCrcKnownAnswer() {
     const uint8_t input[] = "123456789";
-    assert(crc16CcittFalse(input, 9) == 0x29B1);
+    CHECK(crc16CcittFalse(input, 9) == 0x29B1);
 }
 
 void testSharedGoldenVector() {
@@ -97,26 +104,26 @@ void testSharedGoldenVector() {
     };
     std::array<uint8_t, kMaxEncodedFrameBytes> encoded{};
     size_t length = 0;
-    assert(encodeFrame(frame, encoded.data(), encoded.size(), length));
-    assert(length == expected.size());
-    assert(std::memcmp(encoded.data(), expected.data(), expected.size()) == 0);
+    CHECK(encodeFrame(frame, encoded.data(), encoded.size(), length));
+    CHECK(length == expected.size());
+    CHECK(std::memcmp(encoded.data(), expected.data(), expected.size()) == 0);
 }
 
 void testFrameRoundTripAndLittleEndianFields() {
     const Frame input = sampleFrame(0x1234);
     std::array<uint8_t, kMaxEncodedFrameBytes> encoded{};
     size_t encodedLength = 0;
-    assert(encodeFrame(input, encoded.data(), encoded.size(), encodedLength));
-    assert(encodedLength > 1 && encoded[encodedLength - 1] == 0);
+    CHECK(encodeFrame(input, encoded.data(), encoded.size(), encodedLength));
+    CHECK(encodedLength > 1 && encoded[encodedLength - 1] == 0);
 
     Frame decoded;
-    assert(decodeFrame(encoded.data(), encodedLength - 1, decoded));
-    assert(decoded.version == kProtocolVersion);
-    assert(decoded.type == static_cast<uint8_t>(MessageType::Ping));
-    assert(decoded.sequence == 0x1234);
-    assert(decoded.timestampMs == 0x78563412);
-    assert(decoded.payloadLength == input.payloadLength);
-    assert(std::memcmp(decoded.payload, input.payload, input.payloadLength) == 0);
+    CHECK(decodeFrame(encoded.data(), encodedLength - 1, decoded));
+    CHECK(decoded.version == kProtocolVersion);
+    CHECK(decoded.type == static_cast<uint8_t>(MessageType::Ping));
+    CHECK(decoded.sequence == 0x1234);
+    CHECK(decoded.timestampMs == 0x78563412);
+    CHECK(decoded.payloadLength == input.payloadLength);
+    CHECK(std::memcmp(decoded.payload, input.payload, input.payloadLength) == 0);
 }
 
 void testRejectInvalidInputs() {
@@ -124,36 +131,36 @@ void testRejectInvalidInputs() {
     invalid.version = 2;
     std::array<uint8_t, kMaxEncodedFrameBytes> output{};
     size_t outputLength = 0;
-    assert(!encodeFrame(invalid, output.data(), output.size(), outputLength));
+    CHECK(!encodeFrame(invalid, output.data(), output.size(), outputLength));
 
     invalid = sampleFrame(1);
     invalid.type = 0xFE;
-    assert(!encodeFrame(invalid, output.data(), output.size(), outputLength));
+    CHECK(!encodeFrame(invalid, output.data(), output.size(), outputLength));
 
     invalid = sampleFrame(1);
     invalid.payloadLength = kMaxPayloadBytes + 1;
-    assert(!encodeFrame(invalid, output.data(), output.size(), outputLength));
+    CHECK(!encodeFrame(invalid, output.data(), output.size(), outputLength));
 
     invalid = sampleFrame(1);
-    assert(!encodeFrame(invalid, output.data(), 1, outputLength));
-    assert(!decodeFrame(nullptr, 1, invalid));
-    assert(!decodeFrame(output.data(), 0, invalid));
+    CHECK(!encodeFrame(invalid, output.data(), 1, outputLength));
+    CHECK(!decodeFrame(nullptr, 1, invalid));
+    CHECK(!decodeFrame(output.data(), 0, invalid));
 }
 
 void testRejectCrcAndMalformedCobs() {
     Frame input = sampleFrame(2);
     std::array<uint8_t, kMaxEncodedFrameBytes> encoded{};
     size_t length = 0;
-    assert(encodeFrame(input, encoded.data(), encoded.size(), length));
+    CHECK(encodeFrame(input, encoded.data(), encoded.size(), length));
 
     std::vector<uint8_t> raw = cobsDecodeForTest(encoded.data(), length - 1);
     raw.back() ^= 0x01;  // Corrupt the stored CRC, not the COBS envelope.
     const std::vector<uint8_t> corrupted = cobsEncodeForTest(raw.data(), raw.size());
     Frame decoded;
-    assert(!decodeFrame(corrupted.data(), corrupted.size(), decoded));
+    CHECK(!decodeFrame(corrupted.data(), corrupted.size(), decoded));
 
     const uint8_t malformed[] = {0x05, 0x01};
-    assert(!decodeFrame(malformed, sizeof(malformed), decoded));
+    CHECK(!decodeFrame(malformed, sizeof(malformed), decoded));
 }
 
 void testStreamSplitConcatenatedNoiseAndRecovery() {
@@ -169,22 +176,22 @@ void testStreamSplitConcatenatedNoiseAndRecovery() {
     for (uint8_t byte : stream) {
         if (decoder.feed(byte, output)) {
             ++received;
-            if (received == 1) assert(output.sequence == 10);
-            if (received == 2) assert(output.sequence == 11);
+            if (received == 1) CHECK(output.sequence == 10);
+            if (received == 2) CHECK(output.sequence == 11);
         }
     }
-    assert(received == 2);
-    assert(decoder.invalidFrameCount() == 1);
+    CHECK(received == 2);
+    CHECK(decoder.invalidFrameCount() == 1);
 }
 
 void testSequenceOrderingAndWrap() {
     SequenceTracker tracker;
-    assert(tracker.accept(65534));
-    assert(tracker.accept(65535));
-    assert(tracker.accept(0));
-    assert(!tracker.accept(0));
-    assert(!tracker.accept(65535));
-    assert(tracker.accept(1));
+    CHECK(tracker.accept(65534));
+    CHECK(tracker.accept(65535));
+    CHECK(tracker.accept(0));
+    CHECK(!tracker.accept(0));
+    CHECK(!tracker.accept(65535));
+    CHECK(tracker.accept(1));
 }
 
 void testSustainedBoundedInput() {
@@ -195,8 +202,8 @@ void testSustainedBoundedInput() {
         decoder.feed(value, output);
         if (i % 317 == 0) decoder.feed(0, output);
     }
-    assert(decoder.invalidFrameCount() <= 1000);
-    assert(decoder.overflowCount() > 0);
+    CHECK(decoder.invalidFrameCount() <= 1000);
+    CHECK(decoder.overflowCount() > 0);
 }
 
 }  // namespace

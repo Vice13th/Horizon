@@ -82,6 +82,12 @@ The app contains Android instrumentation tests under app/src/androidTest. They r
 
 Do not claim device-level validation from a successful JVM test run.
 
+### Bounded live GNSS validation
+
+For an authorized physical-device capture, verify fine-location permission and Android Location are enabled, keep the app foregrounded, start a short session from Overview, inspect GNSS Health, and explicitly stop. Wait for `COMPLETED` before exporting. Keep Location Continuity off unless it is the subject of the test. Verify finalized callback-to-persistence diagnostics and archive checks; preserve raw location-bearing archives outside source control.
+
+A passing capture-integrity check does not establish positioning accuracy. This project has no validated live raw-GNSS-to-PVT truth claim; use surveyed independent truth for accuracy testing. See [the 2026-12-13 device receipt](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) for a concrete example and observed sensor backpressure limits.
+
 ## 4. ESP32 firmware
 
 Compile the ESP32 sketch:
@@ -102,11 +108,19 @@ cmake --build build/firmware-host --config Debug
 ctest --test-dir build/firmware-host -C Debug --output-on-failure
 ~~~
 
-It builds FrameCodecTest.cpp with the ESP32 FrameCodec.cpp using C++17 and warnings-as-errors. The executable contains eight test groups covering the CRC known answer, shared Kotlin/C++ golden vector, round-trip/endianness, invalid inputs, CRC/COBS rejection, stream splitting/concatenation/noise recovery, sequence wrap and sustained bounded input.
+It builds `FrameCodecTest.cpp` with the ESP32 `FrameCodec.cpp` using C++17 and warnings-as-errors. The executable contains eight test groups covering the CRC known answer, shared Kotlin/C++ golden vector, round-trip/endianness, invalid inputs, CRC/COBS rejection, stream splitting/concatenation/noise recovery, sequence wrap and sustained bounded input. Test checks use an always-on helper, so Release's `NDEBUG` does not disable them.
 
 If CMake reports that no C++ compiler is available, this is an environment blocker. Do not report the test as passed.
 
-Use the Debug configuration: this test executable uses C assert checks, while the Release configuration defines NDEBUG. In the current MSVC 19.44 environment, Release therefore removes assertion expressions and the warnings-as-errors policy stops the build on unused variables (C4100/C4189). This is a test-harness configuration limitation, not a firmware runtime failure. If the harness is later changed to use always-on assertions, update this note and validate both configurations.
+Validate both Debug and Release configurations:
+
+~~~powershell
+cmake -S firmware/tests/host -B build/firmware-host
+cmake --build build/firmware-host --config Debug
+ctest --test-dir build/firmware-host -C Debug --output-on-failure
+cmake --build build/firmware-host --config Release
+ctest --test-dir build/firmware-host -C Release --output-on-failure
+~~~
 
 ## 6. Repository checks
 
@@ -213,7 +227,7 @@ Current source evidence does not establish production signing, full raw-GNSS-to-
 | Fusion shows TIME_NOT_COMPARABLE | Inspect monotonicTimestampNs and timestampDomain on every source | UTC display timestamps do not make incomparable monotonic domains simultaneous |
 | Orbit prediction is unavailable | Catalog ingestion, OMM epoch freshness, identity-table mapping, backend availability and frame conversion status | A visible satellite/SVID is not a NORAD identity |
 | Neural Lab rejects a CSV | Verify GNSSLogger Raw header, required columns, UTF-8, quoting and resource bounds | Import rejection is not an ML inference failure; no model is run by this importer |
-| CMake Release host-test build fails with C4100/C4189 | Build and run Debug configuration; current harness uses assert and Release defines NDEBUG | This is a test harness configuration issue, not evidence that the ESP32 firmware itself fails to compile |
+| CMake host-test check fails | Read the always-on check failure's file, line and expression; verify the compiler/configuration | Host codec tests do not establish ESP32 firmware hardware behavior |
 
 ## Official platform references
 

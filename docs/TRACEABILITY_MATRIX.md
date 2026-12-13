@@ -15,8 +15,12 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | GPS raw clock/measurement join | analysis/gnss/GpsRawObservationAdapter.kt, GpsPseudorangeDeriver.kt | GpsRawObservationAdapterTest, GpsPseudorangeDeriverTest, GpsClockStabilityGateTest | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Data contracts](DATA_CONTRACTS.md) |
 | SPP/WLS solver | analysis/gnss/SppWlsBaseline.kt | SppWlsBaselineTest, SppWlsQrStabilityTest | [SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md) |
 | Fusion temporal diagnostics | analysis/fusion/FusionAnalysisEngine.kt, FusionModels.kt, FusionEnginePort.kt | FusionAnalysisEngineTest, FusionEnginePortTest, FusionPrimaryProcessingIntegrationTest, FusionSnapshotDisplayPolicyTest | [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md), [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) |
+| Fusion snapshot telemetry and temporal exclusions | analysis/fusion/FusionModels.kt, FusionAnalysisEngine.kt; UI `GnssHealthScreen.kt` | FusionAnalysisEngineTest | [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md), [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) |
+| GNSS health and local decision log | ui/GnssHealthScreen.kt, GnssAssistantDecisionLog.kt, MainActivity.kt | GnssAssistantDecisionLogTest; connected app smoke; live callback/persistence receipt | [GNSS signal quality research](research/GNSS_SIGNAL_QUALITY_AND_ANOMALY_DETECTION.md), [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) |
+| Sky-dome rotation policy | ui/SkyDome3D.kt, SkyDomeRotationPolicy.kt | SkyDomeRotationPolicyTest, SkyProjectionTest; connected UI smoke | [Capability status](STATUS_AND_LIMITATIONS.md) |
+| Closed-session deletion | storage/room/SessionDao.kt, storage/repository/SessionRepositoryImpl.kt, ui/MainActivity.kt | SessionDeletionInstrumentedTest | [State machines](STATE_MACHINES.md), [Developer guide](DEVELOPER_GUIDE.md) |
 | Resilience and location publication | resilience/ package | ResilienceRuntimeTest, ResilienceFreshnessTest, ResilientLocationContractTest, SnapshotPublishGateTest | [Capability status](STATUS_AND_LIMITATIONS.md) |
-| Export and report integrity | `export/ExportEngine.kt`, `export/GnssCorrelationSpool.kt`, `export/GnssDomainSnapshotJsonWriter.kt` | `ExportEngineTest`, `GnssCorrelationEngineTest`, `GnssDomainSnapshotJsonWriterTest`; target-device two-session archive parity/readback | [Bounded export pipeline](EXPORT_PIPELINE.md), [Data contracts](DATA_CONTRACTS.md), [System architecture](architecture/SYSTEM_ARCHITECTURE.md) |
+| Export and report integrity | `export/ExportEngine.kt`, `export/GnssCorrelationSpool.kt`, `export/GnssDomainSnapshotJsonWriter.kt` | `ExportEngineTest`, `StreamingJsonArrayWriterTest`, `GnssCorrelationEngineTest`, `GnssDomainSnapshotJsonWriterTest`; target-device two-session archive parity/readback | [Bounded export pipeline](EXPORT_PIPELINE.md), [Data contracts](DATA_CONTRACTS.md), [System architecture](architecture/SYSTEM_ARCHITECTURE.md) |
 
 ## 2. Orbit and Neural Lab
 
@@ -52,7 +56,11 @@ The same evidence records:
 - 39 Markdown files and 104 relative links checked with no broken links;
 - app debug APK assembly success;
 - ESP32 Arduino compile and image-info validation success;
-- CMake host protocol tests passed in Debug on MSVC (CTest 1/1, 8 test groups); Release configuration currently fails because NDEBUG disables assert-based checks under warnings-as-errors.
+- CMake host protocol tests passed in Debug on MSVC (CTest 1/1, 8 test groups); at that source baseline, Release failed because NDEBUG disabled assert-based checks under warnings-as-errors.
+
+Follow-up validation on 2026-12-13 replaced the host test's `assert` checks with always-on checks and passed CMake build plus CTest 1/1 in both Debug and Release using MSVC 19.44.35229.0. This supersedes the earlier Release limitation; it does not establish hardware behavior.
+
+Fresh 2026-12-13 verification passed 765 JVM tests, connected Android instrumentation (39 passed, 2 migration tests skipped), Android lint, Primary Debug APK build/install/hash parity, and firmware host CTest 1/1. A separate live session on SM-A075F persisted 5,289 rows and reconciled all attempted GNSS raw/clock/status/navigation rows; ZIP CRC, member checksums and SQLite checks passed. The same capture exposed 78.98% sensor callback rejection and cross-stream source-time regressions. See [the full device receipt](verification/LIVE_GNSS_CAPTURE_2026-12-13.md); this is not independent PVT/accuracy validation.
 
 Not included in those 751 JVM tests:
 - Android instrumentation tests under app/src/androidTest;

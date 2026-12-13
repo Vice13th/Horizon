@@ -112,32 +112,60 @@ class FusionAnalysisEngine(
         // Sweep sorted event-time rows rather than doing an O(n²) all-pairs join.
         // A hard result cap prevents dense sensor streams from creating unbounded UI state.
         val associations = mutableListOf<TemporalAssociation>()
-        var truncatedAssociations = 0
         var totalEligiblePairs = 0L
         var hasIncomparableCrossSourceTimes = false
+        var timestampMissingRows = 0L
+        var domainMismatchRows = 0L
+        var unusableEvidenceRows = 0L
+        var futureTimestampRows = 0L
+        var staleSourceRows = 0L
+        var outOfWindowPairs = 0L
         ordered.groupBy { it.sessionId }.values.forEach { allSessionRows ->
             val sessionRows = allSessionRows.filter(::isMeasurementRow)
             val modalities = sessionRows.map(::sourceLabel).distinct()
-            val invalidTimeRows = sessionRows.filter {
-                it.monotonicTimestampNs == null || it.timestampDomain != ELAPSED_REALTIME_DOMAIN
+            val canAssociateAcrossSources = modalities.size > 1
+            var sessionHasIncomparableTimes = false
+            val eligibleRows = sessionRows.filter { row ->
+                when {
+                    row.monotonicTimestampNs == null -> {
+                        if (canAssociateAcrossSources) {
+                            timestampMissingRows++
+                            sessionHasIncomparableTimes = true
+                        }
+                        false
+                    }
+                    row.timestampDomain != ELAPSED_REALTIME_DOMAIN -> {
+                        if (canAssociateAcrossSources) {
+                            domainMismatchRows++
+                            sessionHasIncomparableTimes = true
+                        }
+                        false
+                    }
+                    !isUsableEvidence(row.evidenceStatus) -> {
+                        if (canAssociateAcrossSources) unusableEvidenceRows++
+                        false
+                    }
+                    nowMonotonicNs != null && nowMonotonicNs < row.monotonicTimestampNs -> {
+                        if (canAssociateAcrossSources) futureTimestampRows++
+                        false
+                    }
+                    nowMonotonicNs != null &&
+                        nowMonotonicNs - row.monotonicTimestampNs > freshnessLimitNs(sourceLabel(row)) -> {
+                        if (canAssociateAcrossSources) staleSourceRows++
+                        false
+                    }
+                    else -> true
+                }
             }
-            if (modalities.size > 1 && invalidTimeRows.isNotEmpty()) {
+            if (sessionHasIncomparableTimes) {
                 hasIncomparableCrossSourceTimes = true
             }
 
-            val timed = sessionRows
-                .filter { row ->
-                    val timestamp = row.monotonicTimestampNs
-                    timestamp != null &&
-                        row.timestampDomain == ELAPSED_REALTIME_DOMAIN &&
-                        isUsableEvidence(row.evidenceStatus) &&
-                        (nowMonotonicNs == null ||
-                            (nowMonotonicNs >= timestamp &&
-                                nowMonotonicNs - timestamp <= freshnessLimitNs(sourceLabel(row))))
-                }
+            val timed = eligibleRows
                 .sortedBy { it.monotonicTimestampNs }
             var windowStart = 0
             val activeBySource = mutableMapOf<String, ArrayDeque<Int>>()
+            val priorCountBySource = mutableMapOf<String, Long>()
             for (currentIndex in timed.indices) {
                 val current = timed[currentIndex]
                 val currentTime = current.monotonicTimestampNs ?: continue
@@ -155,9 +183,14 @@ class FusionAnalysisEngine(
                 }
 
                 val currentSource = sourceLabel(current)
-                val priorCount = currentIndex - windowStart
-                val sameSourceCount = activeBySource[currentSource]?.size ?: 0
-                totalEligiblePairs += (priorCount - sameSourceCount).coerceAtLeast(0).toLong()
+                val allPriorCrossSourcePairs = currentIndex.toLong() -
+                    (priorCountBySource[currentSource] ?: 0L)
+                val activeCrossSourcePairs = activeBySource.entries
+                    .asSequence()
+                    .filter { it.key != currentSource }
+                    .sumOf { it.value.size.toLong() }
+                totalEligiblePairs += activeCrossSourcePairs
+                outOfWindowPairs += (allPriorCrossSourcePairs - activeCrossSourcePairs).coerceAtLeast(0L)
 
                 if (associations.size < MAX_ASSOCIATIONS) {
                     for ((priorSource, activeIndices) in activeBySource) {
@@ -179,9 +212,10 @@ class FusionAnalysisEngine(
                     }
                 }
                 activeBySource.getOrPut(currentSource) { ArrayDeque() }.addLast(currentIndex)
+                priorCountBySource[currentSource] = (priorCountBySource[currentSource] ?: 0L) + 1L
             }
         }
-        truncatedAssociations = (totalEligiblePairs - associations.size.toLong())
+        val truncatedAssociations = (totalEligiblePairs - associations.size.toLong())
             .coerceAtLeast(0L)
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
@@ -199,6 +233,26 @@ class FusionAnalysisEngine(
                 severity = "INFO",
                 message = "The association output cap was reached; $truncatedAssociations additional temporal pairs were omitted from this view.",
                 limitations = listOf("The cap protects memory and UI responsiveness; omitted pairs remain in raw observations.")
+            )
+        }
+        val temporalAlignmentDiagnostics = TemporalAlignmentDiagnostics(
+            timestampMissingRows = timestampMissingRows,
+            domainMismatchRows = domainMismatchRows,
+            unusableEvidenceRows = unusableEvidenceRows,
+            futureTimestampRows = futureTimestampRows,
+            staleSourceRows = staleSourceRows,
+            outOfWindowPairs = outOfWindowPairs,
+            truncatedResultPairs = truncatedAssociations.toLong()
+        )
+        if (temporalAlignmentDiagnostics != TemporalAlignmentDiagnostics()) {
+            findings += FusionFinding(
+                code = "TEMPORAL_ALIGNMENT_EXCLUSIONS",
+                severity = "INFO",
+                message = "Temporal alignment exclusions: missing timestamps=${temporalAlignmentDiagnostics.timestampMissingRows}, domain mismatches=${temporalAlignmentDiagnostics.domainMismatchRows}, unusable evidence=${temporalAlignmentDiagnostics.unusableEvidenceRows}, future timestamps=${temporalAlignmentDiagnostics.futureTimestampRows}, stale rows=${temporalAlignmentDiagnostics.staleSourceRows}, out-of-window pairs=${temporalAlignmentDiagnostics.outOfWindowPairs}, result-cap omissions=${temporalAlignmentDiagnostics.truncatedResultPairs}.",
+                limitations = listOf(
+                    "Counts explain this analysis window only; excluded raw observations remain unchanged.",
+                    "Temporal proximity does not imply causation or physical synchronization."
+                )
             )
         }
 
@@ -263,7 +317,8 @@ class FusionAnalysisEngine(
             outlierCandidates = outliers.sortedWith(compareBy<FusionOutlierCandidate> { it.featureId }.thenBy { it.observationId }),
             findings = findings,
             truncatedAssociationsCount = truncatedAssociations,
-            assistanceRequests = assistanceRequests
+            assistanceRequests = assistanceRequests,
+            temporalAlignmentDiagnostics = temporalAlignmentDiagnostics
         )
     }
 

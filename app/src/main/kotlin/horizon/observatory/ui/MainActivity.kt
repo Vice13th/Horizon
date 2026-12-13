@@ -113,6 +113,9 @@ import horizon.observatory.analysis.SessionAnalysisResult
 import horizon.observatory.analysis.PanelScopePolicy
 import horizon.observatory.domain.gnss.SatelliteEvidenceFreshness
 import horizon.observatory.analysis.SessionAnalysisEngine
+import horizon.observatory.analysis.integrity.GnssIntegrityIndicators
+import horizon.observatory.analysis.integrity.IntegrityInputs
+import horizon.observatory.analysis.integrity.IntegrityReport
 import horizon.observatory.analysis.fusion.FusionEngineActivationPolicy
 import horizon.observatory.analysis.fusion.FusionPrimaryProcessingEnvelope
 import horizon.observatory.analysis.fusion.FusionReceiverFix
@@ -207,6 +210,7 @@ class MainActivity : ComponentActivity() {
             navigationState.back()?.let(::applyNavigationState)
         }
         var message by rememberSaveable { mutableStateOf("Ready") }
+        var sessionManagementMessage by rememberSaveable { mutableStateOf<String?>(null) }
         val continuitySnapshot by horizon.observatory.resilience.ContinuityStatusHub.state.collectAsStateWithLifecycle()
         val navigationOverlayEnabled = continuitySnapshot.overlayVisible
         var automaticAssistanceRefreshEnabled by rememberSaveable { mutableStateOf(false) }
@@ -272,6 +276,21 @@ class MainActivity : ComponentActivity() {
                 it.version.lifecycleState == currentSession?.lifecycleState
         }
         val observations = currentObservationSnapshot?.observations ?: emptyList()
+        var healthReportSnapshot by remember { mutableStateOf<Pair<String, IntegrityReport>?>(null) }
+        LaunchedEffect(currentObservationSnapshot?.version?.token) {
+            val snapshot = currentObservationSnapshot
+            if (snapshot == null) {
+                healthReportSnapshot = null
+            } else {
+                val report = withContext(Dispatchers.Default) {
+                    GnssIntegrityIndicators.evaluate(IntegrityInputs.fromObservations(snapshot.observations))
+                }
+                healthReportSnapshot = snapshot.version.token to report
+            }
+        }
+        val gnssHealthReport = healthReportSnapshot
+            ?.takeIf { it.first == currentObservationSnapshot?.version?.token }
+            ?.second
         LaunchedEffect(currentSession?.sessionId, currentSession?.lifecycleState) {
             val session = currentSession
             if (session == null) {
@@ -384,6 +403,10 @@ class MainActivity : ComponentActivity() {
         )
         val fusionEnvelopeForDisplay = pipelineEnvelope
             ?.takeIf { fusionDisplayDecision.showCommittedSnapshot }
+        val gnssPanelFusionTelemetry = fusionEnvelopeForDisplay
+            ?.takeIf { it.windowVersion == currentObservationSnapshot?.version?.token }
+            ?.fusionSnapshot
+            ?.telemetry
         val primaryEnvelopeForFusionUi = when {
             pipelineEnvelope == null || !analysisDisplayDecision.showCommittedAnalysis -> null
             !fusionEngineEnabled -> pipelineEnvelope.copy(
@@ -820,6 +843,50 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val sessionControlsContent: @Composable () -> Unit = {
+            SessionControls(
+                session = currentSession,
+                onPermissions = { navigateToSection(PERMISSIONS_SECTION); message = "Review the feature-specific permission matrix before granting access." },
+                onStart = {
+                    if (!hasFineLocationPermission()) {
+                        message = "Grant precise (fine) location permission to start GNSS/cellular observation."
+                    } else {
+                        val intent = Intent(this@MainActivity, ObservatoryService::class.java)
+                            .setAction(ObservatoryService.ACTION_START)
+                        ContextCompat.startForegroundService(this@MainActivity, intent)
+                        val nowUtcMs = System.currentTimeMillis()
+                        val activeSessionId = currentSession?.sessionId
+                        if (horizon.observatory.acquisition.gnss.AssistedDataRequestPolicy.mayAutoRequest(
+                                enabledByUser = automaticAssistanceRefreshEnabled,
+                                isUserInitiatedRecordingStart = true,
+                                alreadyAttemptedForSession = activeSessionId != null && autoAssistanceAttemptedSessionId == activeSessionId,
+                                nowUtcMs = nowUtcMs,
+                                lastAttemptUtcMs = lastAssistanceAttemptUtcMs
+                            )
+                        ) {
+                            if (dispatchPsdsRequest("AUTO", nowUtcMs)) {
+                                autoAssistanceAttemptedSessionId = activeSessionId ?: "START_REQUESTED_${nowUtcMs}"
+                            }
+                        }
+                        message = if (currentSession?.lifecycleState == "RECORDING" ||
+                            currentSession?.lifecycleState == "STOPPING"
+                        ) "Observation recovery/start requested."
+                        else "Observation start requested."
+                    }
+                },
+                onStop = {
+                    if (currentSession?.lifecycleState == "RECORDING" ||
+                        currentSession?.lifecycleState == "STOPPING"
+                    ) {
+                        startService(
+                            Intent(this@MainActivity, ObservatoryService::class.java)
+                                .setAction(ObservatoryService.ACTION_STOP)
+                        )
+                        message = "Observation stop requested."
+                    } else message = "No active observation session."
+                }
+            )
+        }
         val exportSession = sessions.firstOrNull { it.sessionId == exportSessionId }
         // This source set ships only as the canonical Horizon Observatory product.
         val productBrand = stringResource(R.string.studio_name)
@@ -882,6 +949,7 @@ class MainActivity : ComponentActivity() {
                         OverviewScreen(
                             session = currentSession,
                             analysis = analysis,
+                            healthReport = gnssHealthReport,
                             cnoSamples = gnssCn0Samples(observations),
                             orientationSource = container.deviceOrientationSource,
                             declinationProvider = container.magneticDeclinationProvider,
@@ -891,50 +959,8 @@ class MainActivity : ComponentActivity() {
                             observerLon = observations.lastOrNull { it.type == "GNSS_FIX" }?.let { numericFieldLocal(it, "longitude") },
                             observerAlt = observations.lastOrNull { it.type == "GNSS_FIX" }?.let { numericFieldLocal(it, "altitude") },
                             message = message.takeUnless { it == "Ready" },
-                            sessionControls = {
-                                SessionControls(
-                                    session = currentSession,
-                                    onPermissions = { navigateToSection(PERMISSIONS_SECTION); message = "Review the feature-specific permission matrix before granting access." },
-                                    onStart = {
-                                        if (!hasFineLocationPermission()) {
-                                            message = "Grant precise (fine) location permission to start GNSS/cellular observation."
-                                        } else {
-                                            val intent = Intent(this@MainActivity, ObservatoryService::class.java)
-                                                .setAction(ObservatoryService.ACTION_START)
-                                            ContextCompat.startForegroundService(this@MainActivity, intent)
-                                            val nowUtcMs = System.currentTimeMillis()
-                                            val activeSessionId = currentSession?.sessionId
-                                            if (horizon.observatory.acquisition.gnss.AssistedDataRequestPolicy.mayAutoRequest(
-                                                    enabledByUser = automaticAssistanceRefreshEnabled,
-                                                    isUserInitiatedRecordingStart = true,
-                                                    alreadyAttemptedForSession = activeSessionId != null && autoAssistanceAttemptedSessionId == activeSessionId,
-                                                    nowUtcMs = nowUtcMs,
-                                                    lastAttemptUtcMs = lastAssistanceAttemptUtcMs
-                                                )
-                                            ) {
-                                                if (dispatchPsdsRequest("AUTO", nowUtcMs)) {
-                                                    autoAssistanceAttemptedSessionId = activeSessionId ?: "START_REQUESTED_${nowUtcMs}"
-                                                }
-                                            }
-                                            message = if (currentSession?.lifecycleState == "RECORDING" ||
-                                                currentSession?.lifecycleState == "STOPPING"
-                                            ) "Observation recovery/start requested."
-                                            else "Observation start requested."
-                                        }
-                                    },
-                                    onStop = {
-                                        if (currentSession?.lifecycleState == "RECORDING" ||
-                                            currentSession?.lifecycleState == "STOPPING"
-                                        ) {
-                                            startService(
-                                                Intent(this@MainActivity, ObservatoryService::class.java)
-                                                    .setAction(ObservatoryService.ACTION_STOP)
-                                            )
-                                            message = "Observation stop requested."
-                                        } else message = "No active observation session."
-                                    }
-                                )
-                            },
+                            sessionControls = sessionControlsContent,
+                            onOpenGnssHealth = { navigateToSection(AppSectionRegistry.GNSS_HEALTH) },
                             locationContinuity = {
                                 LocationContinuityCard(
                                     onRequestPermissions = { permissionLauncher.launch(requestableWifiPermissions()) }
@@ -945,16 +971,46 @@ class MainActivity : ComponentActivity() {
                     1 -> GnssScreen(
                         obs = observations,
                         analysis = analysis,
+                        healthReport = gnssHealthReport,
                         orientationSource = container.deviceOrientationSource,
                         declinationProvider = container.magneticDeclinationProvider,
                         isLive = latestIsActive,
-                        observedSky = observedSky
+                        observedSky = observedSky,
+                        onOpenHealth = { navigateToSection(AppSectionRegistry.GNSS_HEALTH) }
+                    )
+                    AppSectionRegistry.GNSS_HEALTH -> GnssHealthScreen(
+                        session = currentSession,
+                        analysis = analysis,
+                        report = gnssHealthReport,
+                        isLive = latestIsActive,
+                        fusionTelemetry = gnssPanelFusionTelemetry,
+                        sessionControls = sessionControlsContent
                     )
                     2 -> SessionScreen(
                         sessions = sessions,
                         selectedSession = selectedSessionForExport,
                         selectedSessionObservationCount = selectedSessionObservationCount,
+                        managementMessage = sessionManagementMessage,
                         onSelectSession = { selectedSessionId = it },
+                        onDeleteSession = { sessionId ->
+                            uiScope.launch {
+                                sessionManagementMessage = "Deleting session…"
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        container.sessionRepository.deleteSession(sessionId)
+                                    }
+                                }.onSuccess { deleted ->
+                                    sessionManagementMessage = if (deleted) {
+                                        "Session deleted."
+                                    } else {
+                                        "This session is active, acquiring, or no longer available and cannot be deleted."
+                                    }
+                                }.onFailure { failure ->
+                                    sessionManagementMessage =
+                                        "Session deletion failed: ${failure.message ?: failure.javaClass.simpleName}"
+                                }
+                            }
+                        },
                         onExportSelectedSession = exportSelectedSession,
                         onExportFusionPackage = exportSelectedFusionPackage
                     )
@@ -1411,6 +1467,7 @@ private fun sectionTitle(section: Int, @Suppress("UNUSED_PARAMETER") brand: Stri
     9 -> "EXPORT CENTER"
     10 -> "INTERNAL LOG"
     11 -> "ANTENNA OBSERVATORY"
+    AppSectionRegistry.GNSS_HEALTH -> "GNSS HEALTH & CONTROLS"
     12 -> "FUSION LAB"
     ABOUT_SECTION -> "ABOUT"
     GUIDE_SECTION -> "TUTORIAL & USER GUIDE"
@@ -1499,6 +1556,9 @@ private fun SessionControls(
     onStop: () -> Unit
 ) {
     val active = session?.lifecycleState == "RECORDING" || session?.lifecycleState == "STOPPING"
+    val canCreateSession = session == null ||
+        session.lifecycleState == "COMPLETED" ||
+        session.lifecycleState == "CRASH_CLOSED"
     Card3D(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)
@@ -1531,9 +1591,10 @@ private fun SessionControls(
                     ) {
                         Button(
                             onClick = onStart,
+                            enabled = canCreateSession,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("START", maxLines = 1, softWrap = false)
+                            Text(if (canCreateSession) "CREATE SESSION" else "SESSION BUSY", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onStop,
@@ -1558,9 +1619,10 @@ private fun SessionControls(
                     ) {
                         Button(
                             onClick = onStart,
+                            enabled = canCreateSession,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text("START", maxLines = 1, softWrap = false)
+                            Text(if (canCreateSession) "CREATE SESSION" else "SESSION BUSY", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onStop,
@@ -1578,6 +1640,15 @@ private fun SessionControls(
                         Text("PERMISSIONS", maxLines = 1, softWrap = false)
                     }
                 }
+                Text(
+                    when {
+                        canCreateSession -> "Creates a saved session and starts acquisition through the existing recording service."
+                        active -> "Stop the active session before creating another."
+                        else -> "Session lifecycle is ${session.lifecycleState}; wait for it to close before creating another."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HorizonColors.muted
+                )
             }
         }
     }
@@ -1604,6 +1675,7 @@ private fun MoreScreen(onNavigate: (Int) -> Unit, hasCompletedSession: Boolean) 
         9 to ("Export" to if (hasCompletedSession) "Verified session package and save" else "Export requires a completed session"),
         10 to ("Internal Log" to "Persisted system and error events for the current session"),
         11 to ("Antenna" to "GNSS antenna evidence and observed receiver context"),
+        AppSectionRegistry.GNSS_HEALTH to ("GNSS Health & Controls" to "Current-window diagnostic candidates, tracking/freshness evidence and delivery counters"),
         GUIDE_SECTION to ("Tutorial & User Guide" to "Application workflow, scientific terminology and section-by-section instructions"),
         PERMISSIONS_SECTION to ("Permissions & Battery" to "Feature-specific Android access, runtime status and power behavior"),
         ABOUT_SECTION to (aboutTitle to aboutSummary)
@@ -1968,6 +2040,7 @@ private fun SystemScreen(session: SessionEntity?, capabilityJson: String) {
 private fun OverviewScreen(
     session: SessionEntity?,
     analysis: AnalysisSnapshot,
+    healthReport: IntegrityReport?,
     cnoSamples: List<Double>,
     orientationSource: ControllableOrientationSource,
     declinationProvider: MagneticDeclinationProvider,
@@ -1978,6 +2051,7 @@ private fun OverviewScreen(
     observerAlt: Double?,
     message: String?,
     sessionControls: @Composable () -> Unit,
+    onOpenGnssHealth: () -> Unit,
     locationContinuity: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2040,6 +2114,13 @@ private fun OverviewScreen(
     )
 }
         item { SignalSummary(analysis) }
+        item {
+            GnssHealthSummary(
+                analysis = analysis,
+                report = healthReport,
+                onOpenHealth = onOpenGnssHealth
+            )
+        }
         item { EvidenceCard(session) }
     }
 }
@@ -2407,10 +2488,12 @@ private fun GpsPseudorangeCard(summary: horizon.observatory.analysis.gnss.GpsPse
 private fun GnssScreen(
     obs: List<ObservationEntity>,
     analysis: AnalysisSnapshot,
+    healthReport: IntegrityReport?,
     orientationSource: ControllableOrientationSource,
     declinationProvider: MagneticDeclinationProvider,
     isLive: Boolean,
-    observedSky: ObservedSkyState
+    observedSky: ObservedSkyState,
+    onOpenHealth: () -> Unit
 ) {
     val domain = analysis.gnssDomain
     val rawRows = obs.filter { it.type == "GNSS_RAW_MEASUREMENT" }.takeLast(PanelScopePolicy.GNSS_RAW_HISTORY_ROW_LIMIT)
@@ -2470,6 +2553,13 @@ private fun GnssScreen(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            GnssHealthSummary(
+                analysis = analysis,
+                report = healthReport,
+                onOpenHealth = onOpenHealth
+            )
+        }
         item { WindowScopeNotice(obs.size, "GNSS raw and clock history each retain up to " + PanelScopePolicy.GNSS_RAW_HISTORY_ROW_LIMIT + " / " + PanelScopePolicy.GNSS_CLOCK_HISTORY_ROW_LIMIT + " rows; selected AGC keeps up to " + PanelScopePolicy.AGC_SELECTED_SAMPLE_LIMIT + " samples and each constellation/carrier plot up to " + PanelScopePolicy.AGC_HISTORY_PER_GROUP_LIMIT + " points.") }
         item { GpsPseudorangeCard(analysis.gpsPseudorange) }
         item {
@@ -2585,6 +2675,9 @@ private fun LiveSkyObservatory(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            orientationSource.start()
+        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             orientationSource.stop()
@@ -3369,16 +3462,24 @@ private fun SessionScreen(
     sessions: List<SessionEntity>,
     selectedSession: SessionEntity?,
     selectedSessionObservationCount: Int,
+    managementMessage: String?,
     onSelectSession: (String) -> Unit,
+    onDeleteSession: (String) -> Unit,
     onExportSelectedSession: (String) -> Unit,
     onExportFusionPackage: (String) -> Unit
 ) {
+    var pendingDeleteSession by remember { mutableStateOf<SessionEntity?>(null) }
     val canExportSelected = SessionExportEligibilityPolicy.canExportArchive(selectedSession?.lifecycleState)
     val canExportFusion = SessionExportEligibilityPolicy.canExportFusionPackage(
         selectedSession?.lifecycleState,
         selectedSessionObservationCount
     )
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        managementMessage?.let { status ->
+            item(key = "session-management-status") {
+                Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
         item(key = "selected-session-actions") {
             Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3405,6 +3506,16 @@ private fun SessionScreen(
                             enabled = canExportFusion,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("EXPORT FUSION PACKAGE") }
+                        val canDeleteSelected = selectedSession.lifecycleState == "COMPLETED" ||
+                            selectedSession.lifecycleState == "CRASH_CLOSED"
+                        OutlinedButton(
+                            onClick = { pendingDeleteSession = selectedSession },
+                            enabled = canDeleteSelected,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("DELETE SELECTED SESSION") }
+                        if (!canDeleteSelected) {
+                            Text("Active or non-terminal sessions cannot be deleted.", style = MaterialTheme.typography.labelSmall)
+                        }
                         if (canExportSelected && selectedSessionObservationCount == 0) {
                             Text("This session contains no observations; a Fusion Package cannot be generated.", style = MaterialTheme.typography.labelSmall)
                         }
@@ -3434,6 +3545,32 @@ private fun SessionScreen(
                     Text(sessionLifecycleSummary(session.lifecycleState), style = MaterialTheme.typography.bodySmall)
                     Text("Started ${formatUtc(session.startTimeMs)}")
                     session.endTimeMs?.let { Text("Ended ${formatUtc(it)}") }
+                    OutlinedButton(
+                        onClick = { pendingDeleteSession = session },
+                        enabled = session.lifecycleState == "COMPLETED" || session.lifecycleState == "CRASH_CLOSED"
+                    ) { Text("DELETE SESSION") }
+                }
+            }
+        }
+    }
+    pendingDeleteSession?.let { session ->
+        Dialog(onDismissRequest = { pendingDeleteSession = null }) {
+            Card(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("DELETE SAVED SESSION?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("This permanently deletes session ${session.sessionId} and its saved observations. This action cannot be undone.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { pendingDeleteSession = null }) { Text("CANCEL") }
+                        Button(
+                            onClick = {
+                                pendingDeleteSession = null
+                                onDeleteSession(session.sessionId)
+                            }
+                        ) { Text("DELETE") }
+                    }
                 }
             }
         }

@@ -19,6 +19,7 @@ object AppSectionRegistry {
     const val SCIENCE = 17
     const val ORBITAL_SYSTEMS = 18
     const val ENGINE_HUB = 20
+    const val GNSS_HEALTH = 21
 
     val primaryDestinations: List<Int> = listOf(
         OVERVIEW,
@@ -49,9 +50,10 @@ object AppSectionRegistry {
     }
 
     fun isMoreUtility(section: Int): Boolean =
-        section == 3 || section in 5..11 || section in ABOUT..PERMISSIONS
+        section == 3 || section in 5..11 || section in ABOUT..PERMISSIONS || section == GNSS_HEALTH
 
     fun backTarget(section: Int, moreOrigin: Int): Int? = when {
+        section == GNSS_HEALTH -> OVERVIEW
         section == MORE -> moreOrigin
         isMoreUtility(section) -> MORE
         section == NEURAL_LAB || section == ORBITAL_SYSTEMS -> SCIENCE
@@ -103,6 +105,9 @@ data class AppNavigationState(
         ) ?: return null
 
         return when {
+            section == AppSectionRegistry.GNSS_HEALTH ->
+                AppNavigationState(section = target)
+
             section == AppSectionRegistry.MORE ->
                 AppNavigationState(section = target)
 

@@ -162,6 +162,7 @@ class SessionIntegrityFinalizerTest {
         }
         override suspend fun getSession(sessionId: String): SessionEntity? =
             session.takeIf { it.sessionId == sessionId }
+        override suspend fun deleteSession(sessionId: String): Boolean = error("unused")
         override suspend fun getLatestSession(): SessionEntity? = error("unused")
         override suspend fun getLatestCompletedSession(): SessionEntity? = error("unused")
         override fun observeAllSessions(): Flow<List<SessionEntity>> = emptyFlow()

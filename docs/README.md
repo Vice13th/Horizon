@@ -14,6 +14,8 @@ Read the capability status first, then use the engineering references for implem
 | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) | GNSS timing, pseudorange, WLS, Fusion statistics and orbit geometry |
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
 | [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
+| [GNSS signal quality and anomaly detection](research/GNSS_SIGNAL_QUALITY_AND_ANOMALY_DETECTION.md) | Android-observable signal indicators, evidence limits, detector design and validation gates |
+| [Live GNSS device verification — 2026-12-13](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) | Bounded live capture, callback/persistence reconciliation, archive checks and scientific limitations |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
 | [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |

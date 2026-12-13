@@ -165,9 +165,16 @@ The completed TSK-039 implementation gate recorded:
 - Android lint: 57 findings (53 warnings, 4 hints, 0 errors). Ten findings were in changed export files; see the local execution receipt for classification.
 - No Android instrumentation/connected-device test suite was run.
 - No deliberate mid-export cancellation, injected I/O failure, injected SQLite failure or disk-full fault was executed on the target device. Success cleanup was observed; failure/cancellation cleanup paths were reviewed but not fault-injection verified.
+- A JVM `StreamingJsonArrayWriterTest` injects an `IOException` while the source sequence is being serialized, verifies the same failure propagates, and confirms the partial JSON array fails readback validation. This is a writer-level failure check; it does not verify end-to-end export cleanup, cancellation, SQLite failure or disk-full behavior.
 - No release build or production signing was performed.
 
 The 2026-12-06 public alpha.2 candidate reran all four JVM suites: 756 tests, 0 failures, 0 errors and 3 skipped (app 724, OrbitCore bridge 13, Neural Lab 15, Neural Lab contracts 4). The propagation-contract task was NO-SOURCE. Debug APK assembly and Android lint completed successfully; lint reported 57 findings (53 warnings, 4 hints, 0 errors), including 10 advisory findings in changed export files. Post-staging repository quality passed across 476 tracked files and 40 active Markdown files, with zero failures/warnings; `git diff --cached --check` also passed.
+
+### Separate live acquisition receipt (2026-12-13)
+
+A fresh 82-second foreground session on Samsung SM-A075F / Android 17 exported 5,289 persisted observations. The device archive passed ZIP CRC, all 13 member hashes, SQLite integrity/foreign-key checks, and manifest-to-database count/sequence reconciliation. Its GNSS callback-to-persistence totals were exact for raw measurement, clock, status, and navigation-message rows. This demonstrates that one completed session's persisted archive can be verified; it does not amend the two-session semantic parity measurements above or demonstrate general acquisition completeness.
+
+That live capture also records 12,936 channel-full rejections among 16,378 attempted sensor rows, and 1,763 global source-timestamp regressions while ingestion timestamps remained nondecreasing. See [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) for per-type counts, interpretation, hashes and privacy limits. The raw location-bearing ZIP is not in this repository.
 
 ## 10. Scientific interpretation and non-claims
 

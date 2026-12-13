@@ -22,6 +22,7 @@ interface SessionRepository {
     )
     suspend fun updateSessionDeviceMetadata(sessionId: String, deviceMetadataJson: String)
     suspend fun getSession(sessionId: String): SessionEntity?
+    suspend fun deleteSession(sessionId: String): Boolean
     suspend fun getLatestSession(): SessionEntity?
     suspend fun getLatestCompletedSession(): SessionEntity?
     fun observeAllSessions(): Flow<List<SessionEntity>>

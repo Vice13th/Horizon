@@ -19,7 +19,7 @@ class AppSectionRegistryTest {
         assertEquals(3, AppSectionRegistry.selectedPrimaryIndex(2))
         listOf(16, 17, 18, 20).forEach { assertEquals(4, AppSectionRegistry.selectedPrimaryIndex(it)) }
         assertNull(AppSectionRegistry.selectedPrimaryIndex(4))
-        listOf(3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15).forEach {
+        listOf(3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 21).forEach {
             assertNull(AppSectionRegistry.selectedPrimaryIndex(it))
         }
     }
@@ -30,13 +30,14 @@ class AppSectionRegistryTest {
         assertEquals(4, AppSectionRegistry.backTarget(8, 0))
         assertEquals(17, AppSectionRegistry.backTarget(16, 0))
         assertEquals(17, AppSectionRegistry.backTarget(18, 0))
+        assertEquals(0, AppSectionRegistry.backTarget(AppSectionRegistry.GNSS_HEALTH, 0))
         assertNull(AppSectionRegistry.backTarget(AppSectionRegistry.ENGINE_HUB, 0))
         assertNull(AppSectionRegistry.backTarget(1, 0))
     }
 
     @Test
     fun isMoreUtility_classifiesOnlyUtilitySections() {
-        listOf(3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15).forEach {
+        listOf(3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, AppSectionRegistry.GNSS_HEALTH).forEach {
             assertTrue("section $it", AppSectionRegistry.isMoreUtility(it))
         }
         listOf(0, 1, 2, 4, 12, 16, 17, 18, 19, 20).forEach {
@@ -77,6 +78,16 @@ class AppSectionRegistryTest {
     fun navigationState_ordinaryPrimaryBackHasNoPolicyOverride() {
         assertNull(AppNavigationState(section = 1).back())
         assertNull(AppNavigationState(section = 17).back())
+    }
+
+    @Test
+    fun navigationState_gnssHealthReturnsToOverview() {
+        assertEquals(
+            AppNavigationState(section = AppSectionRegistry.OVERVIEW),
+            AppNavigationState(section = AppSectionRegistry.OVERVIEW)
+                .navigateTo(AppSectionRegistry.GNSS_HEALTH)
+                .back()
+        )
     }
 }
 

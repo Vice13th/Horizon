@@ -92,6 +92,16 @@ data class TemporalAssociation(
     val description: String = "Temporally close observations; this does not imply causation."
 )
 
+data class TemporalAlignmentDiagnostics(
+    val timestampMissingRows: Long = 0,
+    val domainMismatchRows: Long = 0,
+    val unusableEvidenceRows: Long = 0,
+    val futureTimestampRows: Long = 0,
+    val staleSourceRows: Long = 0,
+    val outOfWindowPairs: Long = 0,
+    val truncatedResultPairs: Long = 0
+)
+
 data class FusionOutlierCandidate(
     val featureId: String,
     val observationId: Long,
@@ -121,6 +131,20 @@ data class FusionAssistanceRequestEvent(
     val outcomeVerified: Boolean = false
 )
 
+/**
+ * Auditable aggregate coverage and freshness counts derived only from a committed snapshot.
+ * Coverage is unavailable when the snapshot has no input observations.
+ */
+data class FusionSnapshotTelemetry(
+    val inputObservationCount: Int,
+    val observationsWithNumericFeatures: Int,
+    val numericFeatureObservationCoverage: Double?,
+    val freshFeatureCount: Int,
+    val staleFeatureCount: Int,
+    val timeUnknownFeatureCount: Int,
+    val notAssessableFeatureCount: Int
+)
+
 data class FusionAnalysisSnapshot(
     val features: List<FusionFeatureValue>,
     val sourceSummaries: List<FusionSourceSummary>,
@@ -129,5 +153,26 @@ data class FusionAnalysisSnapshot(
     val findings: List<FusionFinding>,
     val truncatedAssociationsCount: Int = 0,
     val algorithmVersion: String = "fusion-core/1",
-    val assistanceRequests: List<FusionAssistanceRequestEvent> = emptyList()
-)
+    val assistanceRequests: List<FusionAssistanceRequestEvent> = emptyList(),
+    val temporalAlignmentDiagnostics: TemporalAlignmentDiagnostics = TemporalAlignmentDiagnostics()
+) {
+    val telemetry: FusionSnapshotTelemetry
+        get() {
+            val inputObservationCount = sourceSummaries.sumOf { it.observationCount }
+            val observationsWithNumericFeatures = features.asSequence()
+                .map { it.observationId }
+                .distinct()
+                .count()
+            return FusionSnapshotTelemetry(
+                inputObservationCount = inputObservationCount,
+                observationsWithNumericFeatures = observationsWithNumericFeatures,
+                numericFeatureObservationCoverage = inputObservationCount
+                    .takeIf { it > 0 }
+                    ?.let { observationsWithNumericFeatures.toDouble() / it },
+                freshFeatureCount = features.count { it.freshness == FusionFreshness.FRESH },
+                staleFeatureCount = features.count { it.freshness == FusionFreshness.STALE },
+                timeUnknownFeatureCount = features.count { it.freshness == FusionFreshness.TIME_UNKNOWN },
+                notAssessableFeatureCount = features.count { it.freshness == FusionFreshness.NOT_ASSESSABLE }
+            )
+        }
+}

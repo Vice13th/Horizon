@@ -33,6 +33,25 @@ interface SessionDao {
     @Query("SELECT * FROM sessions WHERE sessionId = :sessionId")
     suspend fun getSession(sessionId: String): SessionEntity?
 
+    @Query("DELETE FROM observations WHERE sessionId = :sessionId")
+    suspend fun deleteObservationsForSession(sessionId: String): Int
+
+    @Query("DELETE FROM pending_observations WHERE sessionId = :sessionId")
+    suspend fun deletePendingObservationsForSession(sessionId: String): Int
+
+    @Query("DELETE FROM sessions WHERE sessionId = :sessionId AND lifecycleState IN ('COMPLETED', 'CRASH_CLOSED')")
+    suspend fun deleteClosedSessionRecord(sessionId: String): Int
+
+    @Transaction
+    suspend fun deleteClosedSession(sessionId: String): Boolean {
+        val session = getSession(sessionId) ?: return false
+        if (session.lifecycleState !in setOf("COMPLETED", "CRASH_CLOSED")) return false
+
+        deleteObservationsForSession(sessionId)
+        deletePendingObservationsForSession(sessionId)
+        return deleteClosedSessionRecord(sessionId) == 1
+    }
+
     @Query("SELECT * FROM sessions WHERE sessionId = :sessionId")
     fun observeSession(sessionId: String): Flow<SessionEntity?>
 

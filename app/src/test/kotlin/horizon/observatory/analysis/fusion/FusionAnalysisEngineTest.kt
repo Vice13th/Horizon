@@ -39,6 +39,46 @@ class FusionAnalysisEngineTest {
         assertTrue(result.temporalAssociations.isEmpty())
         assertTrue(result.outlierCandidates.isEmpty())
         assertTrue(result.findings.isEmpty())
+        assertEquals(TemporalAlignmentDiagnostics(), result.temporalAlignmentDiagnostics)
+        assertEquals(
+            FusionSnapshotTelemetry(
+                inputObservationCount = 0,
+                observationsWithNumericFeatures = 0,
+                numericFeatureObservationCoverage = null,
+                freshFeatureCount = 0,
+                staleFeatureCount = 0,
+                timeUnknownFeatureCount = 0,
+                notAssessableFeatureCount = 0
+            ),
+            result.telemetry
+        )
+    }
+
+    @Test
+    fun snapshotTelemetryReportsNumericObservationCoverageAndFeatureFreshness() {
+        val rows = listOf(
+            row(1, "GNSS_RAW_MEASUREMENT", "GNSS", payload = """{"cn0DbHz":35.5}""", monotonicNs = 198_000_000_000L),
+            row(2, "CELLULAR_INFO", "CELLULAR", payload = """{"rsrp":-90}""", monotonicNs = 1_000_000_000L),
+            row(
+                3,
+                "GNSS_RAW_MEASUREMENT",
+                "GNSS",
+                payload = """{"cn0DbHz":30.0}""",
+                monotonicNs = 197_000_000_000L,
+                timestampDomain = "UNKNOWN"
+            ),
+            row(4, "SYSTEM_EVENT", "SYSTEM", payload = """{"event":"OTHER"}""")
+        )
+
+        val telemetry = FusionAnalysisEngine().analyze(rows, nowMonotonicNs = 200_000_000_000L).telemetry
+
+        assertEquals(4, telemetry.inputObservationCount)
+        assertEquals(3, telemetry.observationsWithNumericFeatures)
+        assertEquals(0.75, telemetry.numericFeatureObservationCoverage!!, 0.0)
+        assertEquals(1, telemetry.freshFeatureCount)
+        assertEquals(1, telemetry.staleFeatureCount)
+        assertEquals(1, telemetry.timeUnknownFeatureCount)
+        assertEquals(0, telemetry.notAssessableFeatureCount)
     }
 
     @Test
@@ -184,6 +224,64 @@ class FusionAnalysisEngineTest {
     }
 
     @Test
+    fun temporalAlignmentDiagnosticsCountEachExclusionReason() {
+        val rows = listOf(
+            row(1, "GNSS_RAW_MEASUREMENT", "GNSS", payload = """{"cn0DbHz":35.5}""", monotonicNs = 99_000_000_000L),
+            row(2, "CELLULAR_INFO", "CELLULAR", payload = """{"rsrp":-90}""", monotonicNs = 99_100_000_000L),
+            row(3, "SENSOR_ACCEL", "SENSOR", payload = """{"values":[1,2,3]}""", monotonicNs = null),
+            row(
+                4,
+                "WIFI_SCAN_RESULT",
+                "WIFI",
+                payload = """{"rssiDbm":-60}""",
+                monotonicNs = 98_000_000_000L,
+                timestampDomain = "UTC"
+            ),
+            row(5, "BLE_SCAN_RESULT", "BLE", payload = """{"rssiDbm":-65}""", monotonicNs = 101_000_000_000L),
+            row(6, "CELLULAR_INFO", "CELLULAR", payload = """{"rsrp":-91}""", monotonicNs = 1_000_000_000L),
+            row(
+                7,
+                "WIFI_SCAN_RESULT",
+                "WIFI",
+                payload = """{"rssiDbm":-61}""",
+                monotonicNs = 99_200_000_000L,
+                evidenceStatus = "UNVERIFIED"
+            )
+        )
+
+        val result = FusionAnalysisEngine().analyze(rows, nowMonotonicNs = 100_000_000_000L)
+
+        assertEquals(
+            TemporalAlignmentDiagnostics(
+                timestampMissingRows = 1,
+                domainMismatchRows = 1,
+                unusableEvidenceRows = 1,
+                futureTimestampRows = 1,
+                staleSourceRows = 1
+            ),
+            result.temporalAlignmentDiagnostics
+        )
+        assertEquals(1, result.temporalAssociations.size)
+        assertTrue(result.findings.any { it.code == "TIME_NOT_COMPARABLE" })
+        assertTrue(result.findings.any { it.code == "TEMPORAL_ALIGNMENT_EXCLUSIONS" })
+    }
+
+    @Test
+    fun outOfWindowPairsAreCountedWithoutChangingAssociationEligibility() {
+        val rows = listOf(
+            row(1, "GNSS_RAW_MEASUREMENT", "GNSS", payload = """{"cn0DbHz":35.5}""", monotonicNs = 20_000_000_000L),
+            row(2, "CELLULAR_INFO", "CELLULAR", payload = """{"rsrp":-90}""", monotonicNs = 21_000_000_000L)
+        )
+
+        val result = FusionAnalysisEngine(associationToleranceNs = 500_000_000L)
+            .analyze(rows, nowMonotonicNs = 21_100_000_000L)
+
+        assertTrue(result.temporalAssociations.isEmpty())
+        assertEquals(1L, result.temporalAlignmentDiagnostics.outOfWindowPairs)
+        assertEquals(0L, result.temporalAlignmentDiagnostics.truncatedResultPairs)
+    }
+
+    @Test
     fun robustOutlierRequiresEnoughSamplesAndNonZeroMad() {
         val values = listOf(30.0, 31.0, 30.5, 29.5, 31.0, 80.0)
         val rows = values.mapIndexed { index, value ->
@@ -259,6 +357,7 @@ class FusionAnalysisEngineTest {
             .analyze(gnss + cellular, nowMonotonicNs = 11_000_000_000L)
         assertEquals(500, result.temporalAssociations.size)
         assertEquals(3_100, result.truncatedAssociationsCount)
+        assertEquals(3_100L, result.temporalAlignmentDiagnostics.truncatedResultPairs)
         assertTrue(result.findings.any { it.code == "ASSOCIATION_RESULT_CAPPED" })
     }
 }

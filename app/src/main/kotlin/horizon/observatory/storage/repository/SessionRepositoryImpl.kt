@@ -92,6 +92,7 @@ class SessionRepositoryImpl(
     }
 
     override suspend fun getSession(sessionId: String): SessionEntity? = sessionDao.getSession(sessionId)
+    override suspend fun deleteSession(sessionId: String): Boolean = sessionDao.deleteClosedSession(sessionId)
     override suspend fun getLatestSession(): SessionEntity? = sessionDao.latestSession()
     override suspend fun getLatestCompletedSession(): SessionEntity? = sessionDao.latestCompletedSession()
     override fun observeAllSessions(): Flow<List<SessionEntity>> = sessionDao.observeAllSessions()

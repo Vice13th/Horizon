@@ -1,0 +1,184 @@
+{
+  "artifactSchema": "horizon.live-gnss-validation/1",
+  "evidenceClass": "OBSERVED_PERSISTED_AND_ARCHIVE_VERIFIED",
+  "capture": {
+    "date": "2026-12-13",
+    "durationSeconds": 82,
+    "startDeviceLocal": "2026-12-13T22:12:37+03:30",
+    "stopDeviceLocal": "2026-12-13T22:13:59+03:30",
+    "sessionId": "6e606818-cc5c-48ca-b436-b724db2b4bbc",
+    "terminalState": "COMPLETED",
+    "stopWasExplicit": true
+  },
+  "device": {
+    "manufacturer": "Samsung",
+    "model": "SM-A075F",
+    "androidRelease": "17",
+    "apiLevel": 37,
+    "locationEnabled": true,
+    "permissions": {
+      "fineLocation": "GRANTED",
+      "coarseLocation": "GRANTED",
+      "postNotifications": "GRANTED"
+    }
+  },
+  "application": {
+    "package": "horizon.observatory.v2.debug",
+    "versionName": "2.0.0-alpha.2",
+    "versionCode": 3,
+    "apkSha256": "3d42d462bb0a2acd80eb24f9f81b173847d017a8c900f5a7abf8d172588b0aae",
+    "installedBaseApkMatchedBuildArtifact": true,
+    "buildSourceBaseCommit": "73ffec30e703dc1386b6f1cd4e9e9480d06cb74b",
+    "buildSourceHadUncommittedChanges": true
+  },
+  "persistedSession": {
+    "observationCount": 5289,
+    "sequenceMin": 1,
+    "sequenceMax": 5289,
+    "sequenceContiguous": true,
+    "integrityClean": true,
+    "ingestionTimestampedCount": 5289,
+    "ingestionTimestampsNondecreasing": true,
+    "sourceTimestampRegressionCount": 1763,
+    "timestampDomainCountMissing": 0,
+    "ingestionTimestampCountMissing": 0,
+    "perTypeMonotonicRegressionCheck": "NONE_OBSERVED",
+    "systemEventCount": 37,
+    "errorEventCount": 0
+  },
+  "gnssObservedEvidence": {
+    "measurementCallbacks": 81,
+    "measurementRowsInCallbacks": 1468,
+    "statusCallbacks": 81,
+    "navigationMessageCallbacks": 101,
+    "antennaCallbacks": 0,
+    "receiverFixRows": 76,
+    "rawMeasurementRowsByConstellation": {
+      "GPS_android_code_1": 348,
+      "GLONASS_android_code_3": 236,
+      "BeiDou_android_code_5": 648,
+      "Galileo_android_code_6": 236
+    },
+    "cn0DbHz": {
+      "n": 1468,
+      "minimum": 6.4,
+      "median": 18.99,
+      "maximum": 38.59
+    },
+    "navigationMessageStatus": "RAW_MESSAGES_CAPTURED_NOT_DECODE_VALIDATED"
+  },
+  "deliveryReconciliation": {
+    "gnssDiagnosticsState": "FINALIZED",
+    "countsComplete": true,
+    "invariantsHold": true,
+    "gnssPerTypeCallbackToPersistence": {
+      "GNSS_RAW_MEASUREMENT": {
+        "attempted": 1468,
+        "accepted": 1468,
+        "rejected": 0,
+        "collected": 1468,
+        "enqueued": 1468,
+        "persisted": 1468
+      },
+      "GNSS_CLOCK": {
+        "attempted": 81,
+        "accepted": 81,
+        "rejected": 0,
+        "collected": 81,
+        "enqueued": 81,
+        "persisted": 81
+      },
+      "GNSS_STATUS": {
+        "attempted": 81,
+        "accepted": 81,
+        "rejected": 0,
+        "collected": 81,
+        "enqueued": 81,
+        "persisted": 81
+      },
+      "GNSS_NAVIGATION_MESSAGE": {
+        "attempted": 101,
+        "accepted": 101,
+        "rejected": 0,
+        "collected": 101,
+        "enqueued": 101,
+        "persisted": 101
+      }
+    },
+    "sensorDiagnosticsState": "FINALIZED",
+    "sensorRows": {
+      "SENSOR_ACCEL": {
+        "attempted": 15973,
+        "accepted": 3377,
+        "rejectedChannelFull": 12596,
+        "collected": 3377,
+        "enqueued": 3377,
+        "persisted": 3377,
+        "rejectionFraction": 0.7886
+      },
+      "SENSOR_LIGHT": {
+        "attempted": 402,
+        "accepted": 63,
+        "rejectedChannelFull": 339,
+        "collected": 63,
+        "enqueued": 63,
+        "persisted": 63,
+        "rejectionFraction": 0.8433
+      },
+      "SENSOR_PROXIMITY": {
+        "attempted": 1,
+        "accepted": 1,
+        "rejectedChannelFull": 0,
+        "collected": 1,
+        "enqueued": 1,
+        "persisted": 1,
+        "rejectionFraction": 0.0
+      },
+      "SENSOR_STEP": {
+        "attempted": 2,
+        "accepted": 1,
+        "rejectedChannelFull": 1,
+        "collected": 1,
+        "enqueued": 1,
+        "persisted": 1,
+        "rejectionFraction": 0.5
+      },
+      "total": {
+        "attempted": 16378,
+        "accepted": 3442,
+        "rejectedChannelFull": 12936,
+        "rejectionFraction": 0.7898
+      }
+    }
+  },
+  "archive": {
+    "filename": "horizon_session_6e606818-cc5c-48ca-b436-b724db2b4bbc.zip",
+    "storage": "on-device Download/Horizon reports; raw archive not included in repository",
+    "sizeBytes": 1152791,
+    "sha256": "dfb185f6c07646bd5b152bcaed9e859194bd3bfe415dd47043fdb021b993578f",
+    "zipCrcPassed": true,
+    "checksumManifestMembersPassed": 13,
+    "sqliteIntegrityCheck": "ok",
+    "sqliteForeignKeyViolations": 0,
+    "sqliteObservationCount": 5289,
+    "manifestAuditCountMatches": true
+  },
+  "scientificBoundaries": {
+    "independentReferencePositionAvailable": false,
+    "independentPvtAccuracyEstablished": false,
+    "calibratedUncertaintyEstablished": false,
+    "protectionLevelEstablished": false,
+    "integrityDiagnosisEstablished": false,
+    "causalNlosOrMultipathDiagnosisEstablished": false,
+    "completeNavigationDecodingEstablished": false,
+    "sensorCaptureLossless": false,
+    "liveRawGnssToPvtTruthEstablished": false,
+    "physicalEsp32AcceptancePerformed": false
+  },
+  "verificationNotes": [
+    "Android receiver fixes and used-in-fix flags are observations from the same receiver, not independent truth.",
+    "The 1763 source timestamp regressions were counted globally by the session audit; ingestion timestamps remained nondecreasing. Per-type monotonic checks found no regressions. The cause of cross-stream regressions was not established.",
+    "The audit's integrityClean flag covers sequence and ingestion-time integrity criteria and does not imply source-time monotonicity.",
+    "The archive hash establishes artifact identity, not scientific validity."
+  ]
+}
