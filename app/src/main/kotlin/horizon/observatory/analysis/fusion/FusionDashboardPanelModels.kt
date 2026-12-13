@@ -1,6 +1,7 @@
 package horizon.observatory.analysis.fusion
 
 import horizon.observatory.analysis.SessionAnalysisExecutionState
+import horizon.observatory.analysis.PanelScopePolicy
 
 /** Canonical order and identity of the nine requested Fusion dashboard panels. */
 enum class FusionDashboardPanelId(val title: String) {
@@ -136,6 +137,8 @@ data class FusionTopologyModel(
     val availability: FusionDashboardAvailability,
     val sources: List<FusionSourceSummary>,
     val associations: List<TemporalAssociation>,
+    val totalAssociationCount: Int?,
+    val omittedForDisplayCount: Int,
     val truncatedAssociationsCount: Int,
     val limitation: String = "Edges represent temporal overlap only; they do not establish causation or physical connectivity."
 )
@@ -322,7 +325,13 @@ object FusionDashboardPanelModelMapper {
                     else -> FusionDashboardAvailability.AVAILABLE
                 },
                 sources = sources,
-                associations = associations,
+                associations = associations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT),
+                totalAssociationCount = countOrNull(associations.size),
+                omittedForDisplayCount = if (snapshotAvailable) {
+                    (associations.size - PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT).coerceAtLeast(0)
+                } else {
+                    0
+                },
                 truncatedAssociationsCount = truncatedAssociations
             ),
             integrityDiagnostics = FusionIntegrityDiagnosticsModel(

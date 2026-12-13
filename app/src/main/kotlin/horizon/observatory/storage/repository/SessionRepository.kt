@@ -27,6 +27,8 @@ interface SessionRepository {
     fun observeAllSessions(): Flow<List<SessionEntity>>
     fun observeSession(sessionId: String): Flow<SessionEntity?>
     fun getObservations(sessionId: String): Flow<List<ObservationEntity>>
+    /** Emits only the newest bounded persisted system/error rows, independent of analysis windows. */
+    fun observeRecentLogEvents(sessionId: String, limit: Int): Flow<List<ObservationEntity>>
     suspend fun getObservationsSnapshot(sessionId: String): List<ObservationEntity>
     suspend fun getObservationPage(sessionId: String, afterSequence: Long, limit: Int): List<ObservationEntity>
     suspend fun getRecentObservationsSnapshot(sessionId: String, limit: Int): List<ObservationEntity>

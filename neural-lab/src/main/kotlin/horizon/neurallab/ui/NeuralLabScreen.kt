@@ -24,7 +24,60 @@ import horizon.neurallab.contracts.GnssLoggerImportSummary
 import java.util.Locale
 
 /**
- * First functional Neural Lab panel: local GNSSLogger Raw CSV intake and aggregate-only summary.
+ * Reusable local GNSSLogger intake surface embedded in the Fusion observatory.
+ */
+@Composable
+fun NeuralLabImportPanel(
+    isImporting: Boolean,
+    summary: GnssLoggerImportSummary?,
+    errorMessage: String?,
+    onImport: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("LOCAL, READ-ONLY CSV IMPORT", style = MaterialTheme.typography.titleSmall)
+        Text("Only aggregate Raw-row metrics are retained in UI state. The file, URI and raw rows are not sent to Fusion.")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Button(onClick = onImport, enabled = !isImporting) {
+                Text(if (isImporting) "READING CSV…" else "CHOOSE GNSSLOGGER CSV")
+            }
+            if (isImporting) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
+        }
+        Text(
+            "Limits: 10 MiB file · 200,000 Raw rows · 64 KiB per line",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (errorMessage != null) {
+            Text(
+                "Import failed: $errorMessage",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        summary?.let { result ->
+            MetricRow("File bytes read", formatBytes(result.bytesRead))
+            MetricRow("Valid / rejected rows", "${result.validRows} / ${result.invalidRows}")
+            MetricRow("Unique satellites", result.uniqueSatellites.toString())
+            result.cn0Summary?.let { cn0 ->
+                MetricRow("C/N0 min / mean / max", "${formatCn0(cn0.minimumDbHz)} / ${formatCn0(cn0.meanDbHz)} / ${formatCn0(cn0.maximumDbHz)} dB-Hz")
+            }
+            if (result.issues.isNotEmpty()) {
+                Text("Row issues (${result.invalidRows}; showing ${result.issues.size})", style = MaterialTheme.typography.labelMedium)
+                result.issues.forEach { issue ->
+                    Text("Line ${issue.lineNumber}: ${issue.reason}", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Legacy module preview, not routed as a separate application destination.
  */
 @Composable
 fun NeuralLabScreen(

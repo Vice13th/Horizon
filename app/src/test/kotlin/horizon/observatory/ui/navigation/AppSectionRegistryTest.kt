@@ -17,7 +17,8 @@ class AppSectionRegistryTest {
         assertEquals(1, AppSectionRegistry.selectedPrimaryIndex(1))
         assertEquals(2, AppSectionRegistry.selectedPrimaryIndex(12))
         assertEquals(3, AppSectionRegistry.selectedPrimaryIndex(2))
-        listOf(16, 17, 18, 20).forEach { assertEquals(4, AppSectionRegistry.selectedPrimaryIndex(it)) }
+        assertEquals(2, AppSectionRegistry.selectedPrimaryIndex(16))
+        listOf(17, 18, 20).forEach { assertEquals(4, AppSectionRegistry.selectedPrimaryIndex(it)) }
         assertNull(AppSectionRegistry.selectedPrimaryIndex(4))
         listOf(3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15).forEach {
             assertNull(AppSectionRegistry.selectedPrimaryIndex(it))
@@ -28,7 +29,7 @@ class AppSectionRegistryTest {
     fun backTarget_returnsMoreOriginAndParentRoutes() {
         assertEquals(0, AppSectionRegistry.backTarget(4, 0))
         assertEquals(4, AppSectionRegistry.backTarget(8, 0))
-        assertEquals(17, AppSectionRegistry.backTarget(16, 0))
+        assertEquals(12, AppSectionRegistry.backTarget(16, 0))
         assertEquals(17, AppSectionRegistry.backTarget(18, 0))
         assertNull(AppSectionRegistry.backTarget(AppSectionRegistry.ENGINE_HUB, 0))
         assertNull(AppSectionRegistry.backTarget(1, 0))
@@ -68,8 +69,8 @@ class AppSectionRegistryTest {
     }
 
     @Test
-    fun navigationState_backFromScienceChildrenReturnsToScience() {
-        assertEquals(17, AppNavigationState(section = 16).back()!!.section)
+    fun navigationState_backFromNeuralLabReturnsToFusionAndOrbitalChildReturnsToScience() {
+        assertEquals(12, AppNavigationState(section = 16).back()!!.section)
         assertEquals(17, AppNavigationState(section = 18).back()!!.section)
     }
 

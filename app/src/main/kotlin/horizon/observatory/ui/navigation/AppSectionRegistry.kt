@@ -28,23 +28,17 @@ object AppSectionRegistry {
         ENGINE_HUB,
     )
 
-    /**
-     * Independent feature routes shown by the Science hub.
-     *
-     * Neural Lab remains a sibling of Orbital Systems and neither is nested
-     * inside Fusion.
-     */
+    /** Independent routes shown by Science; Neural Lab uses the unified Fusion route. */
     val scienceHubDestinations: List<Int> = listOf(
         ORBITAL_SYSTEMS,
-        NEURAL_LAB,
     )
 
     fun selectedPrimaryIndex(section: Int): Int? = when (section) {
         OVERVIEW -> 0
         GNSS -> 1
-        FUSION -> 2
+        FUSION, NEURAL_LAB -> 2
         SESSIONS -> 3
-        NEURAL_LAB, SCIENCE, ORBITAL_SYSTEMS, ENGINE_HUB -> 4
+        SCIENCE, ORBITAL_SYSTEMS, ENGINE_HUB -> 4
         else -> null
     }
 
@@ -54,7 +48,8 @@ object AppSectionRegistry {
     fun backTarget(section: Int, moreOrigin: Int): Int? = when {
         section == MORE -> moreOrigin
         isMoreUtility(section) -> MORE
-        section == NEURAL_LAB || section == ORBITAL_SYSTEMS -> SCIENCE
+        section == NEURAL_LAB -> FUSION
+        section == ORBITAL_SYSTEMS -> SCIENCE
         else -> null
     }
 }

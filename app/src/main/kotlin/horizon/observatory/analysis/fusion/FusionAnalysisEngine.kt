@@ -44,7 +44,6 @@ class FusionAnalysisEngine(
         val features = ordered
             .filterNot(::hasUnreliableSensorAccuracy)
             .flatMap { row -> extractFeatures(row, nowMonotonicNs) }
-        val assistanceRequests = ordered.mapNotNull(::extractAssistanceRequest)
         val findings = mutableListOf<FusionFinding>()
 
         if (unreliableSensorRows.isNotEmpty()) {
@@ -82,19 +81,6 @@ class FusionAnalysisEngine(
                 limitations = listOf(
                     "Visibility or usedInFix does not prove SBAS correction messages were decoded or applied.",
                     "No SBAS fast/long-term correction, ionospheric grid, integrity bound, or protection-level pipeline is currently connected to the SPP solver."
-                )
-            )
-        }
-
-        if (assistanceRequests.isNotEmpty()) {
-            findings += FusionFinding(
-                code = "GNSS_ASSISTANCE_COMMAND_UNVERIFIED",
-                severity = "INFO",
-                message = "${assistanceRequests.size} provider-specific GNSS assistance command request(s) were logged. These are application command attempts, not observations that A-GPS/PSDS data was downloaded or used.",
-                observationIds = assistanceRequests.map { it.observationId },
-                limitations = listOf(
-                    "Android public APIs do not expose a general completion/consumption receipt for these provider-specific commands.",
-                    "The provider Boolean return value is recorded for traceability only and is not interpreted as success."
                 )
             )
         }
@@ -262,8 +248,7 @@ class FusionAnalysisEngine(
             ),
             outlierCandidates = outliers.sortedWith(compareBy<FusionOutlierCandidate> { it.featureId }.thenBy { it.observationId }),
             findings = findings,
-            truncatedAssociationsCount = truncatedAssociations,
-            assistanceRequests = assistanceRequests
+            truncatedAssociationsCount = truncatedAssociations
         )
     }
 
@@ -344,26 +329,6 @@ class FusionAnalysisEngine(
                 freshness = freshness
             )
         }
-    }
-
-    private fun extractAssistanceRequest(row: ObservationEntity): FusionAssistanceRequestEvent? {
-        if (row.type != "SYSTEM_EVENT") return null
-        val outer = parseJson(row.rawPayloadJson) ?: return null
-        if (outer.optString("event") != "GNSS_ASSISTANCE_COMMAND_REQUEST") return null
-        val details = outer.optJSONObject("details") ?: JSONObject()
-        val returnValue = if (details.has("providerReturnValue") && !details.isNull("providerReturnValue")) {
-            details.optBoolean("providerReturnValue")
-        } else null
-        return FusionAssistanceRequestEvent(
-            observationId = row.observationId,
-            sequenceNumber = row.sequenceNumber,
-            attemptedAtUtcMs = details.optLong("attemptedAtUtcMs", row.timestampUtcMs),
-            command = details.optString("command", "UNKNOWN"),
-            status = details.optString("status", "UNKNOWN"),
-            providerReturnValue = returnValue,
-            detail = details.optString("detail", ""),
-            outcomeVerified = false
-        )
     }
 
     private fun freshnessFor(row: ObservationEntity, nowMonotonicNs: Long?): FusionFreshness {

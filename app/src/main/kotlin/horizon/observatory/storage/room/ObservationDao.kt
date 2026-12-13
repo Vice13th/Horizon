@@ -27,6 +27,16 @@ interface ObservationDao {
     @Query("SELECT * FROM observations WHERE sessionId = :sessionId ORDER BY sequenceNumber ASC")
     fun getObservationsOrderedForSession(sessionId: String): Flow<List<ObservationEntity>>
 
+    @Query(
+        """
+        SELECT * FROM observations
+        WHERE sessionId = :sessionId AND type IN ('SYSTEM_EVENT', 'ERROR_EVENT')
+        ORDER BY sequenceNumber DESC
+        LIMIT :limit
+        """
+    )
+    fun observeRecentLogEvents(sessionId: String, limit: Int): Flow<List<ObservationEntity>>
+
     @Query("SELECT * FROM observations WHERE sessionId = :sessionId ORDER BY sequenceNumber ASC")
     suspend fun getObservationsSnapshot(sessionId: String): List<ObservationEntity>
 

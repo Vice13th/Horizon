@@ -32,18 +32,6 @@ class FusionAnalysisBundleExporterTest {
         findings = listOf(
             FusionFinding("TIME_NOT_COMPARABLE", "WARNING", "No causal conclusion.", listOf(22L), listOf("Timestamp not comparable."))
         ),
-        assistanceRequests = listOf(
-            FusionAssistanceRequestEvent(
-                observationId = 41L,
-                sequenceNumber = 8L,
-                attemptedAtUtcMs = 2233L,
-                command = "force_psds_injection",
-                status = "REQUEST_ATTEMPTED_UNVERIFIED",
-                providerReturnValue = true,
-                detail = "Provider command attempted; no independent completion receipt.",
-                outcomeVerified = false
-            )
-        )
     )
 
     private fun readEntry(zip: ZipFile, name: String): String =
@@ -74,12 +62,7 @@ class FusionAnalysisBundleExporterTest {
                 assertTrue(zip.getEntry("outliers.csv") != null)
                 assertTrue(zip.getEntry("sources.json") != null)
                 assertTrue(zip.getEntry("findings.json") != null)
-                assertTrue(zip.getEntry("assistance_requests.csv") != null)
                 assertTrue(zip.getEntry("integrity.json") != null)
-                val assistance = readEntry(zip, "assistance_requests.csv")
-                assertTrue(assistance.contains("force_psds_injection"))
-                assertTrue(assistance.contains("REQUEST_ATTEMPTED_UNVERIFIED"))
-                assertTrue(assistance.contains(",true,Provider command attempted; no independent completion receipt.,false"))
                 val features = readEntry(zip, "features.csv")
                 assertTrue(features.contains("wifi.rssi_dbm"))
                 assertTrue(features.contains("UNVERIFIED"))
@@ -94,12 +77,10 @@ class FusionAnalysisBundleExporterTest {
                 assertTrue(manifest.contains("SSID_BSSID_BLE_ADDRESS_NAME_RAW_MANUFACTURER_BYTES_OMITTED"))
                 val integrity = readEntry(zip, "integrity.json")
                 assertTrue(integrity.contains(receipt.entrySha256.getValue("features.csv")))
-                assertTrue(integrity.contains(receipt.entrySha256.getValue("assistance_requests.csv")))
-                assertTrue(manifest.contains("\"schemaVersion\":\"fusion-bundle/2\""))
-                assertTrue(manifest.contains("\"assistanceRequestCount\":1"))
+                assertTrue(zip.getEntry("assistance_requests.csv") == null)
+                assertTrue(manifest.contains("\"schemaVersion\":\"fusion-bundle/3\""))
                 assertEquals(1, receipt.rowCounts.getValue("features"))
                 assertEquals(1, receipt.rowCounts.getValue("findings"))
-                assertEquals(1, receipt.rowCounts.getValue("assistanceRequests"))
             }
         } finally {
             directory.deleteRecursively()

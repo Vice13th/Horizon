@@ -1,6 +1,6 @@
 # GNSS pseudorange and SPP/WLS — current implementation boundary
 
-**Status:** GPS L1 C/A pseudorange derivation and raw-observation adapter are implemented as diagnostic components. The single-epoch SPP/WLS solver is implemented as an isolated numerical core with synthetic tests. The full raw-GNSS-to-PVT chain is not connected.
+**Status (2026-12-13):** GPS L1 C/A pseudorange derivation and raw-observation adapter are implemented as diagnostic components. The single-epoch SPP/WLS solver is an isolated numerical core with synthetic tests and now models one receiver clock per represented constellation. The full raw-GNSS-to-PVT chain is not connected.
 
 ## 1. Current code components
 
@@ -8,11 +8,12 @@
 - `analysis/gnss/GpsPseudorangeDeriver.kt`: derives GPS L1 C/A code pseudorange from a typed measurement and matching clock sample.
 - `analysis/gnss/GpsRawObservationAdapter.kt`: joins persisted clock and measurement rows by exact `eventElapsedRealtimeNanos`, tracks clock continuity and returns a bounded summary with abstention reasons.
 - `analysis/SessionAnalysisEngine.kt`: invokes the adapter and includes the result in the session analysis snapshot.
-- `analysis/gnss/SppWlsBaseline.kt`: separate four-state single-epoch weighted least-squares solver for already-derived pseudoranges and supplied satellite ECEF coordinates.
+- `analysis/gnss/SppWlsBaseline.kt`: single-epoch weighted least-squares solver for already-derived pseudoranges and supplied satellite ECEF coordinates; models `3 + K` states for K represented constellation codes.
+- `analysis/gnss/DiagnosticSppBridge.kt`: isolated input validator requiring explicit compatible time/frame/source metadata, and currently restricted to one constellation.
 
 The adapter does not invoke `SppWlsBaseline`; the solver is not the live positioning output of the app.
 
-Galileo I/NAV decoding, CRC, CED assembly and broadcast reference-epoch ECEF/clock propagation now exist as separate diagnostics. No live transmit-time join or Galileo pseudorange path is enabled. [Validation](../GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
+Galileo I/NAV decoding, CRC, CED assembly and broadcast reference-epoch ECEF/clock propagation now exist as separate diagnostics. The isolated 2026-12-13 additions also calculate reference-week ECEF-to-ENU geometry and report callback-order sequence findings. Navigation telemetry and raw identity discovery are separate pure diagnostic modules. None are connected to a live transmit-time join, Galileo pseudorange, or PVT path. [Latest validation](../GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## 2. GPS L1 C/A derivation contract
 
@@ -37,10 +38,10 @@ The solver expects a single epoch with:
 - satellite clock correction $b_{s,i}=c\delta t_{s,i}$ in metres;
 - signed additive correction $d_i$ in metres.
 
-The unknown vector is $[x_r,y_r,z_r,b_r]^T$, where receiver position and receiver clock bias are in metres.
+For K distinct raw constellation codes in the supplied epoch, the unknown vector is $[x_r,y_r,z_r,b_{r,c_1},\dots,b_{r,c_K}]^T$, where receiver position and each per-constellation receiver clock bias are in metres.
 
 $$
-\hat P_i=\rho_i+b_r-b_{s,i}+d_i,
+\hat P_i=\rho_i+b_{r,c(i)}-b_{s,i}+d_i,
 \qquad
 v_i=P_i-\hat P_i,
 \qquad
@@ -49,13 +50,13 @@ $$
 
 The implementation uses Gauss–Newton linearization and solves the weighted design matrix using Householder QR with column pivoting. A one-sided Jacobi SVD of the small $R$ factor is used for numerical rank and 2-norm condition estimation. Normal equations are not formed.
 
-Default gates: at least four observations, up to 12 iterations, 1e-4 m update convergence, maximum normalized residual 8 and maximum design-matrix condition number 1e12. Mixed constellations and duplicate satellite identities are rejected.
+Default gates: at least `max(4, 3 + K)` observations, up to 12 iterations, 1e-4 m update convergence, maximum normalized residual 8 and maximum design-matrix condition number 1e12. Duplicate satellite identities are rejected. The solver allocates a separate clock per constellation but does not convert time systems, calibrate inter-system/signal biases, or establish that mixed-constellation input ranges are physically compatible. The isolated diagnostic bridge currently accepts one constellation only.
 
 ## 4. Output meaning
 
 A `SOLVED` status means only that the supplied mathematical inputs passed the solver's numerical checks. It does not certify the physical correctness of satellite states/corrections or the accuracy of the returned ECEF state.
 
-The solver does not currently return a covariance matrix or DOP. Four observations for four unknowns provide no residual redundancy; the result exposes whether more than four observations were used.
+The solver does not currently return a covariance matrix or DOP. Residual redundancy exists only when the observation count exceeds the dynamic state dimension `3 + K`; the result exposes the dimension and whether residual redundancy is available.
 
 ## 5. Required upstream and validation work
 
@@ -64,7 +65,7 @@ Before claiming an independent PVT solution:
 2. compute satellite clock and satellite ECEF state at signal transmission time;
 3. handle time systems, group delays, relativistic terms and Earth rotation consistently;
 4. define signal-specific ionosphere/troposphere corrections and uncertainty propagation;
-5. extend the state model explicitly before mixing constellations;
+5. independently qualify time-system conversion, signal identity, inter-system/signal biases and uncertainty before allowing mixed constellations into an operational path;
 6. validate with fixed, group-disjoint replay partitions and independent reference truth;
 7. report horizontal/vertical error distributions, availability, abstention, latency, power and device/OEM dependence;
 8. add covariance/DOP and integrity methods only with separately reviewed assumptions.

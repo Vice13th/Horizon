@@ -18,6 +18,9 @@ data class EciState(val xKm: Double, val yKm: Double, val zKm: Double, val vxKmS
 /** Position/velocity in the Earth-Centered Earth-Fixed frame. km, km/s. */
 data class EcefState(val xKm: Double, val yKm: Double, val zKm: Double, val vxKmS: Double, val vyKmS: Double, val vzKmS: Double)
 
+/** Position only, ECEF kilometers. Does not imply a known velocity. */
+data class EcefPositionKm(val xKm: Double, val yKm: Double, val zKm: Double)
+
 /** Observer-relative topocentric result. Degrees for angles, km for range, km/s for rangeRate. */
 data class TopocentricState(
     val azimuthDeg: Double,
