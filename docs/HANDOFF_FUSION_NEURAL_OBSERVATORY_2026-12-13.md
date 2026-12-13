@@ -33,13 +33,17 @@ The first combined test/build attempt compiled Kotlin and assembled a debug APK,
 | Handset install and launch | `adb install -r` succeeded; `MainActivity` reached `ResumedActivity`, process remained present, and no fatal/AndroidRuntime signature appeared in that process's log |
 | Device | Samsung SM-A075F, Android 17 / API 37 |
 | App data | Preserved; no uninstall or app-data clear |
+| Foreground location permission | Fine and coarse grants were applied with ADB for the explicitly requested phone-native test; no background-location permission was granted |
+| Phone-native GNSS smoke | After granting foreground fine/coarse location permissions for the requested test, a short session showed 115 raw rows, 115 exact clock matches, 30 derived GPS L1 C/A pseudoranges, 85 abstentions, and 6 clock events; stop finalized the session as `COMPLETED` |
+| Fusion workspace walkthrough | Manually connected the in-process Fusion engine on the phone without a board. It committed a `PARTIAL` window of 512 observations with 3 source summaries, 386 features and 3 findings. The dashboard explicitly capped temporal associations and reported 6,299 omitted pairs; these are diagnostic outputs, not accuracy or PVT evidence. |
+| Neural Lab intake | Confirmed the F9 panel describes local, read-only aggregate CSV intake and separation from the live Fusion window. No CSV was imported because no user-selected test file was available. |
 | PSDS permission absence | `ACCESS_LOCATION_EXTRA_COMMANDS` absent from both final APK manifest and installed package |
 | Android instrumentation | `ExportEngineFailureCleanupInstrumentedTest`: 2 tests passed on SM-A075F / Android 17 |
 | Repository checks | Repository quality passed (522 tracked files, 50 active Markdown files, no failures/warnings); `git diff --check` passed |
 | Android lint | `:app:lintPrimaryDebug` passed; 52 warnings, 4 hints, 0 errors |
 | Firmware | Not changed or tested as part of this work |
 
-This handset verification is an install/launch smoke test, not a new GNSS recording or scientific acceptance run. The debug APK is not a production release.
+The short handset session verifies acquisition and finalization behavior only; it does not establish receiver completeness, independent positioning truth, scientific accuracy, or PVT acceptance. The debug APK is not a production release.
 
 The full test gate is:
 
@@ -60,14 +64,13 @@ The full test gate is:
 
 | Priority | Work | Acceptance evidence |
 |---|---|---|
-| P0 | Complete the final test/build gate, install the exact resulting APK on the connected handset, launch it, and verify process/crash and permission state without clearing app data. | Passing module gate, APK identity/hash, `adb install -r` result, package permission check, and bounded post-launch log review. |
-| P1 | Exercise the Fusion workspace on-device: commit a Fusion window, inspect the decision/accuracy/error panels, and import a user-selected GNSSLogger CSV. Confirm imported aggregates stay separate from the live tensor and unavailable/model-not-evaluated states are explicit. | Device walkthrough with screenshots/log evidence and no false model-accuracy claim. |
-| P1 | Validate the bounded Sensors, Cellular and Timeline panels against persisted observations, including empty/stale/partial windows. Validate GNSS observed-diagnostic export and decision-log formatting against the same source records. | Focused unit/instrumentation tests and device evidence for bounded windows and explicit unavailable states. |
+| P0 | Complete the Fusion workspace walkthrough: inspect all decision/readiness/error panels, verify the association-display cap remains usable, and import a user-selected GNSSLogger CSV. Confirm imported aggregates stay separate from the live tensor and unavailable/model-not-evaluated states are explicit. | Device walkthrough and tests covering a bounded association display, a CSV fixture, and no false model-accuracy claim. |
+| P0 | Validate the bounded Sensors, Cellular and Timeline panels against persisted observations, including empty/stale/partial windows. Validate GNSS observed-diagnostic export and decision-log formatting against the same source records. | Focused unit/instrumentation tests and device evidence for bounded windows and explicit unavailable states. |
 | P1 | Finish GNSS scientific qualification: independently anchor GST, replay real Galileo captures through decoding/week association/propagation, and compare the numerical chain against an independent implementation and reference data. | Reproducible capture provenance, time-scale uncertainty, rollover/loss/reordering cases, and quantified residuals. |
 | P1 | Complete the raw GNSS → signal-specific pseudorange → trusted satellite state → correction → SPP/PVT path. Keep GPS L1 C/A support distinct from Galileo/BeiDou/GLONASS until each signal, bias, time-scale and frame contract is qualified. | Independent truth comparison with availability/error metrics, device/route splits, and explicit abstentions for unsupported or incompatible inputs. |
-| P2 | Qualify orbital identity and propagation accuracy against independent fixtures, especially the documented deep-space reference deviation. Keep measured GNSS geometry distinct from catalog predictions. | Versioned fixture provenance, cross-implementation comparisons, and bounded accuracy claims. |
+| P1 | Qualify orbital identity and propagation accuracy against independent fixtures, especially the documented deep-space reference deviation. Keep measured GNSS geometry distinct from catalog predictions. | Versioned fixture provenance, cross-implementation comparisons, and bounded accuracy claims. |
 | P2 | Complete Neural Lab data licensing/provenance, label quality, grouped device splits, leakage checks, calibration, OOD and cross-device evaluation before selecting a runtime or shipping a model. | A reproducible holdout report and validated model/runtime receipt; otherwise preserve inference as unavailable. |
-| P2 | Run Android instrumentation and failure/cancellation tests for export, Room, service lifecycle, and supported Android versions, including API 26–28. | Targeted instrumentation results and recovery evidence; a JVM test is not a substitute. |
+| P2 | Run broader Android instrumentation and failure/cancellation tests for export, Room, service lifecycle, and supported Android versions, including API 26–28. | Targeted instrumentation results and recovery evidence; a JVM test is not a substitute. |
 | P3 | Complete privacy/security review, migration/release checks, production signing, and release qualification. | Signed release pipeline and documented privacy, compatibility, and rollback acceptance. |
 | Deferred | ESP32/Arduino, USB-Host/OTG and board protocol qualification. | Do not begin until the standalone Android and scientific work is prioritized; keep this path independent of current GNSS functionality. |
 

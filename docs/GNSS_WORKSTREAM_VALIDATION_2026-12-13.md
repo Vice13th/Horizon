@@ -106,4 +106,12 @@ The follow-up integrated build passed the combined JVM gate: 821 tests total (81
 | Removed permission | `ACCESS_LOCATION_EXTRA_COMMANDS` absent from APK manifest and installed package |
 | Focused instrumentation | `ExportEngineFailureCleanupInstrumentedTest`: 2 tests passed on SM-A075F / Android 17 |
 
-This was a bounded build/install/launch, permission, and export-failure-cleanup check. No new observation session, RF evaluation, PVT validation, or neural inference was performed. The APK remains a development build. See the [Fusion/Neural handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for prioritized remaining work.
+For a final-build acquisition smoke check, foreground fine/coarse location permissions were granted on the handset for the requested test. A short phone-native session showed 115 raw GNSS rows, 115 exact clock matches, 30 derived GPS L1 C/A pseudoranges and 85 abstentions; six clock events were observed, and stopping finalized the session as `COMPLETED`. The session identifier and ADB serial are omitted.
+
+This is bounded acquisition/finalization evidence only. It does not establish callback completeness, RF performance, independent truth, PVT accuracy, GST qualification, or neural inference. The APK remains a development build. See the [Fusion/Neural handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) for prioritized remaining work.
+
+## Final-build Fusion workspace smoke
+
+On the same handset and installed debug build, the operator manually connected the in-process Fusion engine with no external board. The dashboard committed a `PARTIAL` result for its 512-observation analysis window, with three source summaries, 386 features and three findings. The finding inspector showed evidence/limitation explanations; an integrity finding reported the temporal-association output cap and 6,299 omitted pairs. The Neural Lab intake panel explicitly labels CSV import as local/read-only and says imported aggregates are kept separate from the live Fusion window. No CSV was selected or imported because no user-provided test file was available.
+
+This confirms the on-device route and bounded committed-result display only. It does not validate association quality, model readiness/accuracy, positioning or scientific correctness. The app UI and handoff require a follow-up check that large association output leaves the rest of the workspace usable.
