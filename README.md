@@ -18,12 +18,15 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
 - **Explore:** import a user-selected GNSSLogger Raw CSV into Neural Lab and display aggregate validation statistics. This is local, read-only intake—not model training or inference.
 
-## Galileo and GNSS acquisition update (2026-12-09)
+## Galileo and GNSS engineering update (2026-12-13)
 
 - Galileo I/NAV nominal pages, CRC-24Q diagnostic verification, typed CED words 1-4, bounded same-session/SVID/IOD assembly and reference-epoch GTRF/ECEF/clock propagation. These are not live satellite positions or authenticated PVT.
 - GNSS callback capacity 512, bounded batches up to 16 rows (8 ms collection target), durable Room queue and explicit shutdown accounting. Two A07 live trials preserved 1,142/1,142 GNSS rows; controlled device storage stress preserved 1,600/1,600 raw rows plus 800 competing rows. These are bounded observations, not universal losslessness.
 - External comparison: 4,616 historical Galileo RINEX/SP3 states, 24 satellites, 288 epochs; raw position median 0.859 m, p95 1.116 m, max 15.077 m. Reference-point and clock-datum alignment remain open. Android additive TimeOffset contract passed synthetic and 117 public nonzero GPS timing rows; physical sign calibration remains open.
+- Isolated diagnostic additions include raw-preserving Android constellation/SVID discovery, navigation callback telemetry, strict single-constellation SPP input validation, Galileo broadcast-derived ECEF-to-ENU geometry, sequence discontinuity findings, and a WLS numerical state with one clock per active constellation. These are not integrated into live PVT/session export and do not qualify mixed-system timing.
+- A 47-second A07 / Android 17 acquisition smoke test completed on 2026-12-13: GNSS and cellular acquisition were available, Android reported satellites from four constellations, and the observation session finalized. This is a lifecycle/acquisition check only, not positioning validation.
 - See [GNSS engineering and validation](docs/GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md), [acquisition and satellite-state checkpoint](docs/GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md) and [reproduction scripts](scripts/validation/galileo/README.md).
+- See the [five-workstream plan](docs/HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) and [current validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## Architecture at a glance
 
@@ -54,7 +57,7 @@ Horizon contains several different kinds of computation. They must not be confla
 
 1. **Observation diagnostics:** descriptive statistics and evidence-aware summaries of captured measurements.
 2. **GNSS timing and range diagnostics:** a GPS L1 C/A-only component derives code pseudorange from a matching Android clock/measurement event when all required fields pass strict checks. It reports abstentions instead of manufacturing missing values.
-3. **SPP/WLS numerical core:** a separate four-state, single-epoch weighted least-squares solver accepts already-derived ranges and satellite ECEF coordinates. It uses QR/SVD stability checks and synthetic tests. It is not connected as a live PVT pipeline.
+3. **SPP/WLS numerical core:** a separate single-epoch weighted least-squares solver accepts already-derived ranges and satellite ECEF coordinates. It models three position states plus one receiver clock per represented constellation (`3 + K`) and uses QR/SVD stability checks and synthetic tests. It is not connected as a live PVT pipeline; upstream time-scale and signal-bias compatibility remain caller responsibilities.
 4. **Fusion:** event-time association and robust deviation screening across observation sources. This is not an ESKF, factor graph or shared physical-state estimator.
 5. **Galileo broadcast state:** typed I/NAV ephemeris and reference-epoch position/clock diagnostics; separate from SGP4/SDP4 and not wired into the live WLS solver.
 6. **Orbit prediction:** SGP4/SDP4 propagation and observer-relative geometry. Predicted orbital state is kept separate from measured GNSS evidence.

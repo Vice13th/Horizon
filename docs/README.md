@@ -15,6 +15,7 @@ Read the capability status first, then use the engineering references for implem
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
 | [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
+| [2026-12-13 GNSS workstream validation](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) | Published source identity, full JVM/build/lint evidence and handset acquisition smoke-test receipt |
 | [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
@@ -26,6 +27,7 @@ Read the capability status first, then use the engineering references for implem
 
 - [GST week resolution checkpoint](GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md)
 - [GST technical handoff and 2026-12-13 ADB findings](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md)
+- [Latest GNSS workstream and handset receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md)
 - [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md)
 
 - [Galileo decoder, CRC and NavLab](GALILEO_CED_NAVLAB_CHECKPOINT_2026-12-09.md)

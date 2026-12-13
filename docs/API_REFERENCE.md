@@ -1,6 +1,6 @@
 # Module and API reference
 
-**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-06). This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
+**Source baseline:** Horizon Observatory 2.0.0-alpha.2 (versionCode 3), current draft PR source snapshot published 2026-12-13. This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
 
 ## 1. Gradle module graph
 
@@ -155,10 +155,6 @@ SppWlsResult.outcomeVerified is always false. A solved numerical candidate is no
 - `EphemerisToEcefEnuCalculator.calculate` evaluates the existing Galileo broadcast-derived ECEF state at explicit GST seconds relative to the ephemeris reference week, then computes observer ENU, range, azimuth and elevation using WGS-84 geodetic coordinates. The result is `BROADCAST_EPHEMERIS_DERIVED_DIAGNOSTIC`; range-rate remains unavailable because the current propagator does not provide velocity. It is not a receiver position and is not connected to PVT.
 - `GalileoBroadcastSequenceDiagnostics.inspect` reports observed IOD changes, callback-order monotonic regressions, configured observation gaps and invalid records. These are diagnostic findings only; it neither repairs time nor infers missing-word sequence or spoofing.
 - `GnssNavigationMessageTelemetry.summarize` aggregates raw records by session/type/SVID, keeps receiver parity separate from computed Galileo CRC, records decoded word types actually observed, and leaves arrival rate unavailable when there is no positive monotonic interval. It does not claim completeness, freshness, authentication or export/UI integration.
-
-### Raw GNSS identity discovery
-
-See `astronomy/identity/GnssConstellationRegistry.kt` for documented Android constellation/SVID resolution, stable unmapped fallback labels, conservative GLONASS FCN hints, explicit active/placeholder/indeterminate classification, and immutable unknown-signal summaries. This module is currently isolated from UI, session persistence and export.
 
 ### Fusion
 

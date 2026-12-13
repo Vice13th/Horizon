@@ -69,7 +69,7 @@ The quality script checks tracked Markdown links and selected repository convent
 
 ## 6. Recorded source-snapshot evidence
 
-The following evidence was collected on the Hive Windows workstation against source commit `0672a07aec6096766ca9cdfebd27485de6a20fcc` on 2026-12-06. Raw logs are retained on the authorized validation workstation outside the public repository; no private workstation artifacts are committed.
+The following evidence was collected on the Hive Windows workstation against source commit `0672a07aec6096766ca9cdfebd27485de6a20fcc` on 2026-12-06. Raw logs are retained on the authorized validation workstation outside the public repository; no private workstation artifacts are committed. This is a historical receipt; see Section 10 for the latest source/handset validation.
 
 | Check | Result | Interpretation |
 |---|---|---|
@@ -157,6 +157,28 @@ The final GST handoff source snapshot was validated with the complete JVM module
 Gradle emitted the existing 8.11.1 deprecation warning and Android SDK XML v4 compatibility warning. No instrumentation test, release signing, outdoor GNSS test, or surveyed-truth validation was performed. The technical scope and device evidence are detailed in [GST technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
 
 For device acceptance, record the exact phone, Android version, board, USB-UART bridge, permission result, protocol exchange, heartbeat and failure/recovery behavior. Keep the hardware evidence separate from source compilation.
+
+## 10. Current GNSS workstream source and handset receipt (2026-12-13)
+
+The latest source snapshot is published at `c706b00b03e3ad51c0e6470625b2b68ee062bbf0` on `feature/gnss-gst-week-resolution`, in open draft PR [#5](https://github.com/Vice13th/Horizon/pull/5). Both `canonical-app` CI checks passed for this head. The PR remains unmerged; these isolated numerical/diagnostic foundations do not close scientific acceptance.
+
+| Check | Result | Interpretation |
+|---|---|---|
+| App JVM unit tests | 776 tests, 773 passed, 3 skipped, 0 failures | Current app module |
+| OrbitCore bridge | 13 passed | Bridge regression gate |
+| Neural Lab contracts | 4 passed | Contract gate |
+| Neural Lab module | 15 passed | Parser/UI module gate |
+| Combined JVM suites | 808 tests, 805 passed, 3 skipped, 0 failures | `:propagation-contract:test` was `NO-SOURCE` and is excluded |
+| Debug APK assembly | `:app:assemblePrimaryDebug` passed | Development APK, not production-signed |
+| APK identity/hash | `horizon.observatory.v2.debug`, `2.0.0-alpha.2`, versionCode 3; SHA-256 `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78` | Identifies the current local APK |
+| Android lint | Passed; 53 warnings, 4 hints, 0 errors | Counts are repository-wide, not attributed solely to this change |
+| Repository quality / whitespace | Passed, zero failures/warnings; `git diff --check` passed | Static consistency |
+| ADB handset | SM-A075F, Android 17 / API 37; APK installed with `adb install -r` | No uninstall/data clear |
+| Acquisition smoke | 47-second session reached RECORDING and COMPLETED; GNSS/cellular AVAILABLE; Android provider logged 11 SVs across four constellations, 10 used | Acquisition and lifecycle only; not PVT accuracy or scientific acceptance |
+
+The HorizonHealth observation count increased from 2,546 to 2,892 before stop; it is not a GNSS-only count or a session-specific persisted-row total. No app crash, low-memory, or session-transition race signature was observed in the inspected logs. A separate earlier diagnostic window on 2026-12-13 had zero raw GNSS measurement rows; do not merge that result with this later, distinct smoke session.
+
+The detailed receipt, session identifier and scientific limits are in [GNSS workstream validation](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md). The API 36-or-newer target check in `scripts/VERIFY_A07.ps1` reflects this handset's API 37 release; the supported application compile/target SDK remains 36.
 
 ## Related engineering references
 

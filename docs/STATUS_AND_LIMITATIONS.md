@@ -1,6 +1,6 @@
 # Capability status and limitations
 
-**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-09. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md).
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-13 against the current draft PR source. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md). Current build and handset evidence is recorded in the [2026-12-13 GNSS workstream validation receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
@@ -9,7 +9,7 @@
 | GNSS callback delivery | Bounded batching; two live trials and controlled storage stress passed | 512-row channel; 1,142/1,142 live GNSS rows and 1,600/1,600 controlled raw rows | Universal losslessness or full-service high-load proof; historical upstream loss remains recorded |
 | Galileo I/NAV and CED | Diagnostic implementation | Nominal words, CRC-24Q, typed words 1-4, bounded grouping | Authentication, full constellation coverage or qualified live ephemeris |
 | Galileo ECEF and clock | Numerical and historical external screening | Reference-week propagation; 4,616 RINEX/SP3 comparisons | Fully aligned SISRE, absolute GST, signal-specific BGD or live PVT |
-| GST week resolution | Implemented, isolated; synthetic CRC-qualified word-5/word-6 association | Integer week/TOW resolution when caller supplies independent inclusive GST bounds; historical I/NAV association by session/SVID/120 s window/equal TOW | Independent live GST bounds, GGTO, receiver timing uncertainty, real-word replay or live PVT |
+| GST week resolution | Implemented, isolated; synthetic CRC-qualified word-5/word-6 association | Integer week/TOW resolution when caller supplies inclusive GST bounds; historical I/NAV association by session/SVID/120 s window/equal TOW | Independently validated live GST bounds, GGTO, receiver timing uncertainty, real-word replay or live PVT |
 | GNSS identity discovery | Implemented, pure/isolated | Android constellation code and documented SVID range resolution; stable unknown fallback; GLONASS FCN convention retained only as an unverified hint; activity classification and batch signature summaries | Live UI/session/export integration, device-specific mapping qualification, or identity inferred from carrier frequency |
 | Navigation callback telemetry | Implemented, pure/isolated | Session/type/SVID counts, receiver parity vs Galileo CRC counts, observed word types, timestamp-span arrival rate | Live card/fusion/export integration, completeness claims, OSNMA authentication or decoded non-Galileo navigation words |
 | Android TimeOffset | Software contract verified | Additive API/HAL convention, synthetic and 117 public nonzero GPS rows | Independent physical sign calibration |
@@ -49,7 +49,7 @@
 6. Complete a matched, high-load full-service/HAL backpressure trial. Historical rejection is upstream of export; newer live and controlled storage trials passed. [Evidence](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md).
 7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
-9. Establish a real Galileo GST epoch anchor, validate word association against independently decoded captures, quantify receiver timing uncertainty and GGTO, and replay rollover/loss/reordering cases. The 2026-12-13 ADB sample had zero raw measurement rows and repeated empty Android `GnssMeasurements[0]` callbacks; it does not establish a software defect or explain the receiver condition. See the [GST technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md).
+9. Establish a real Galileo GST epoch anchor, validate word association against independently decoded captures, quantify receiver timing uncertainty and GGTO, and replay rollover/loss/reordering cases. An earlier 2026-12-13 diagnostic window reported zero raw measurement rows and repeated empty Android `GnssMeasurements[0]` callbacks. A separate later 47-second smoke session on the same handset reported GNSS available and multiple provider SVs; neither observation establishes positioning accuracy or an independently trusted GST anchor. See the [GST technical handoff](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md) and [latest validation receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 

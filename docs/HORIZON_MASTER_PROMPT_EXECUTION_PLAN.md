@@ -73,12 +73,13 @@ The isolated orbit-catalog HTTP tests passed when rerun without proxy injection,
 
 ## Current validation receipt
 
-- JVM: `:app:testPrimaryDebugUnitTest`, `:propagation-contract:test`, and `:orbitcore-bridge:testDebugUnitTest` passed; the app suite reported 776 tests, 0 failures, 3 skipped.
+- JVM: app, OrbitCore bridge, Neural Lab contracts and Neural Lab suites passed: 808 tests total, 805 passed, 3 skipped, 0 failures. `:propagation-contract:test` is `NO-SOURCE` and excluded.
 - Build/lint: `:app:assemblePrimaryDebug` and `:app:lintPrimaryDebug` passed. Lint reported 53 warnings and 4 hints, with no errors. Repository consistency and `git diff --check` passed.
 - APK: `app/build/outputs/apk/primary/debug/app-primary-debug.apk`, package `horizon.observatory.v2.debug`, version `2.0.0-alpha.2`, SHA-256 `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78`.
 - Device: Samsung SM-A075F, Android 17 / API 37. The existing device script was updated to accept this model on API 36 or newer (it previously blocked API 37 before install). The package was installed with `adb install -r`, preserving its data.
 - Acquisition smoke test: a new UI-started observation session ran for 47 seconds and finalized as `COMPLETED`. `HorizonHealth` reported `gnss=AVAILABLE`, `cellular=AVAILABLE`, and an increasing observation count (2,892 in the last sampled health event before stop); Android GNSS provider logs reported 11 SVs across GPS, GLONASS, Galileo, and BeiDou, with 10 marked used. No app crash, low-memory, or illegal/concurrent session-transition signature was observed.
 - Scope: this is a successful device acquisition/lifecycle smoke test, not a validation of the new isolated identity/telemetry/SPP/ENU modules on the handset. Those modules remain unconnected to the live UI/session pipeline, and no independent raw-to-PVT truth or operational-positioning claim is made.
+- Full receipt: [GNSS workstream validation 2026-12-13](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## Execution status
 

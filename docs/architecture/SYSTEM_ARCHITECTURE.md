@@ -1,6 +1,6 @@
 # Horizon Observatory 2 — system architecture
 
-**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-06)
+**Source baseline:** Horizon Observatory 2.0.0-alpha.2 (versionCode 3), current draft PR source snapshot (2026-12-13)
 **Scope:** describes the source tree and runtime paths in this repository. It is not a hardware acceptance or scientific qualification certificate.
 
 ## 1. System responsibilities
@@ -114,6 +114,8 @@ The current app has a staged but incomplete positioning path:
 The final solver is not called by the raw-observation adapter or session analysis engine. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot.
 
 The 2026-12-09 Galileo diagnostic path adds I/NAV CRC, typed CED assembly and reference-epoch satellite-state calculation in the bounded GNSS presentation window. It does not connect to a qualified live PVT path. GNSS callbacks use a bounded channel and micro-batches before durable enqueue/drain; other sources retain singleton ingress. [Acquisition checkpoint](../GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md).
+
+The 2026-12-13 diagnostic foundations add pure raw identity discovery and navigation telemetry, a fail-closed single-constellation SPP input bridge, reference-week Galileo ECEF-to-ENU geometry and sequence diagnostics, and a numerical WLS state with one receiver clock per represented constellation. These additions are not wired into the live UI/session/export pipeline. Multiple clock states alone do not perform time-system conversion or qualify mixed-signal inputs. See the [current validation receipt](../GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
 
 ## 7. Neural Lab boundary
 

@@ -45,7 +45,7 @@ The published branch also contains earlier Galileo/GNSS work: bounded GNSS callb
 
 ## ADB handset investigation
 
-The handset was a Samsung SM-A075F (`A07`), Android 16 / API 36, serial `R8YY92YWAAF` when connected. The following observations were obtained during the session:
+The handset was a Samsung SM-A075F (`A07`), Android 16 / API 36 when connected. Its ADB serial is intentionally omitted from repository documentation. The following observations were obtained during the session:
 
 1. The debug app process was alive and `MainActivity` was foregrounded; no `FATAL EXCEPTION` or app crash was found in the inspected logs.
 2. `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, and `POST_NOTIFICATIONS` were granted. `cmd location is-location-enabled` returned `true`; secure location mode was `3`.
@@ -91,3 +91,16 @@ Final-source verification for the handoff and bounded historical assembler:
 - [Galileo/GNSS external validation checkpoint](GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md)
 - [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md)
 - [Official Galileo OS SIS ICD reference](https://www.gsc-europa.eu/sites/default/files/sites/all/files/Galileo_OS_SIS_ICD_in_force.pdf)
+
+## Post-handoff source and device update (2026-12-13)
+
+This addendum supersedes the earlier "follow-up edits must be committed" and "no connected devices/current APK not installed" statements above for the current PR head only. The earlier handset zero-measurement result remains a valid observation of its own selected window; it is not overwritten by this later smoke test.
+
+- Additional work across identity discovery, navigation telemetry, diagnostic SPP validation, Galileo ECEF-to-ENU/sequence diagnostics and per-constellation WLS clocks was published to PR #5. Current head: `c706b00b03e3ad51c0e6470625b2b68ee062bbf0`; both `canonical-app` checks passed. PR #5 remains open and draft.
+- The current debug APK (`horizon.observatory.v2.debug`, version `2.0.0-alpha.2`) has SHA-256 `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78`.
+- The APK was installed on the Samsung SM-A075F / Android 17 (API 37) with `adb install -r`; app data was not cleared. A 47-second UI-started session reached `RECORDING` and finalized as `COMPLETED`. The app reported GNSS and cellular acquisition available, with increasing observation counts. Android provider logs reported 11 SVs across GPS, GLONASS, Galileo and BeiDou, 10 used. No crash, low-memory or session-transition-race signature was observed in the inspected logs.
+- The original `scripts/VERIFY_A07.ps1` rejected API 37 before install because it was pinned to API 36. It now accepts the intended SM-A075F on API 36 or newer; the app's compile/target SDK remains 36.
+- Current source verification: 808 JVM tests across app/bridge/Neural Lab modules (805 passed, 3 skipped, 0 failures); debug assembly and lint passed (53 warnings, 4 hints, 0 errors); repository quality and whitespace checks passed.
+- This device run verifies acquisition/lifecycle only. It does not establish a successful fix, accuracy, integrity, controlled outdoor RF behavior, or on-device validity of the newly isolated diagnostic modules. Absolute GST anchoring, time conversions, independent Galileo capture replay and the complete raw-to-PVT path remain open.
+
+See the [GNSS workstream validation receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) for exact evidence and boundaries. The versioned local package is retained under `D:\HorizonObservatoryLab\reports\gst\`; the earlier `gst-week-resolution-2026-12-12` and `handoff-packages` archives remain historical and unmodified.
