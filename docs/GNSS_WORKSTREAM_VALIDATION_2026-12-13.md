@@ -7,7 +7,7 @@
 | Repository | `Vice13th/Horizon` |
 | Published PR | [#5 - Resolve Galileo broadcast week using explicit GST epoch bounds](https://github.com/Vice13th/Horizon/pull/5) |
 | PR state | Open, draft, not merged |
-| Published head | `c706b00b03e3ad51c0e6470625b2b68ee062bbf0` |
+| Verified runtime source commit | `c706b00b03e3ad51c0e6470625b2b68ee062bbf0` |
 | Topic branch | `feature/gnss-gst-week-resolution` |
 | Runtime package | `horizon.observatory.v2.debug`, version `2.0.0-alpha.2` / versionCode 3 |
 | APK path | `app/build/outputs/apk/primary/debug/app-primary-debug.apk` |
@@ -38,7 +38,7 @@ This receipt supersedes earlier publication/device-state statements in the GST h
 | `:app:lintPrimaryDebug` | Passed; 53 warnings, 4 hints, 0 errors |
 | Repository quality | Passed; 0 failures and 0 warnings |
 | `git diff --check` | Passed |
-| GitHub Actions | Both `canonical-app` checks passed for the published head |
+| GitHub Actions | Both `canonical-app` checks passed for the code-bearing PR revision; check the linked PR for the latest documentation-only head |
 
 Gradle 8.11.1 deprecation and Android SDK XML compatibility warnings were non-fatal. The lint warnings/hints are counts for this repository snapshot, not an assertion that all findings were introduced by this change.
 

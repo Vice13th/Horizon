@@ -160,7 +160,7 @@ For device acceptance, record the exact phone, Android version, board, USB-UART 
 
 ## 10. Current GNSS workstream source and handset receipt (2026-12-13)
 
-The latest source snapshot is published at `c706b00b03e3ad51c0e6470625b2b68ee062bbf0` on `feature/gnss-gst-week-resolution`, in open draft PR [#5](https://github.com/Vice13th/Horizon/pull/5). Both `canonical-app` CI checks passed for this head. The PR remains unmerged; these isolated numerical/diagnostic foundations do not close scientific acceptance.
+The runtime implementation was validated at `c706b00b03e3ad51c0e6470625b2b68ee062bbf0` on `feature/gnss-gst-week-resolution` and is published in open draft PR [#5](https://github.com/Vice13th/Horizon/pull/5). Both `canonical-app` CI checks passed for the code-bearing revision; later documentation-only updates are visible on the PR page. The PR remains unmerged; these isolated numerical/diagnostic foundations do not close scientific acceptance.
 
 | Check | Result | Interpretation |
 |---|---|---|
