@@ -689,13 +689,17 @@ private fun FusionDashboardPanelGrid(model: FusionDashboardModel) {
             {
                 FusionCard(title = model.panelOrder[5].title.uppercase(Locale.ROOT), fixedHeight = null) {
                     Text("Availability: ${model.topology.availability}")
-                    Text("Sources: ${if (model.topology.availability == FusionDashboardAvailability.NO_COMMITTED_SNAPSHOT) "N/A" else model.topology.sources.size} / Temporal edges: ${if (model.topology.availability == FusionDashboardAvailability.NO_COMMITTED_SNAPSHOT) "N/A" else model.topology.associations.size}")
+                    Text(
+                        "Sources: ${if (model.topology.availability == FusionDashboardAvailability.NO_COMMITTED_SNAPSHOT) "N/A" else model.topology.sources.size} / Temporal edges: ${model.topology.associations.size} shown of ${model.topology.totalAssociationCount ?: "N/A"}"
+                    )
                     model.topology.sources.forEach { Text("Source node: ${it.source}") }
                     model.topology.associations.forEach { edge ->
                         Text("${edge.leftSource} -> ${edge.rightSource} / delta ${edge.deltaNs} ns")
                     }
                     Text("Temporal overlap only; no causal or physical link is inferred.")
-                    Text("Truncated edges: ${model.topology.truncatedAssociationsCount}")
+                    Text(
+                        "Display omitted: ${model.topology.omittedForDisplayCount} · Engine omitted: ${model.topology.truncatedAssociationsCount}"
+                    )
                 }
             },
             {
