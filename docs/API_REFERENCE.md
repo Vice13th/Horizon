@@ -131,13 +131,34 @@ This diagnostic result is not passed to the SPP/WLS solver in the current app ru
 - GalileoSatellitePropagator.propagate: explicit GST seconds relative to reference week; GTRF/ECEF meters and satellite clock/relativity seconds; diagnostic age gate, no BGD or signal health/absolute GST qualification. No live WLS wiring.
 - collectGnssBatches: bounded GNSS row groups; the production writer preserves per-row enqueue and drains pending rows in bounded atomic Room batches. [Acquisition checkpoint](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md).
 
+### GNSS identity discovery
+
+Source: `astronomy/identity/GnssConstellationRegistry.kt`
+
+- `GnssConstellationRegistry.resolve(RawGnssSignalIdentity)` resolves Android constellation codes and documented SVID ranges while preserving the original raw code, SVID, and carrier frequency.
+- Out-of-range and unknown identities receive the stable `UNK_C{code}_SV{svid}` display label. GLONASS SVIDs in the 101-124 range are surfaced as a possible `SVID - 100` frequency-channel hint only; they remain explicitly unverified and are never treated as a satellite identity.
+- `GnssSignalDiscovery.classify` only calls a row an inactive placeholder when zero C/N0, `usedInFix=false`, and zero navigation-message count are all explicitly present. Missing/invalid evidence remains indeterminate.
+- `GnssSignalDiscovery.summarize` returns immutable, deterministically ordered unknown identity signatures with active/placeholder/indeterminate counts, observed finite frequencies, navigation message type codes, and valid monotonic timestamp bounds.
+
+The registry is a pure diagnostic module and is not yet wired to live UI, session persistence, or export. Its Android SVID ranges are a documented mapping policy, not a claim that every device reports every signal convention consistently.
+
 ### SPP/WLS numerical core
 
 Source: app/src/main/kotlin/horizon/observatory/analysis/gnss/SppWlsBaseline.kt
 
-SppWlsBaseline.solve(observations, initialEcefMeters) accepts already-derived pseudoranges, satellite ECEF coordinates and per-observation sigma. It estimates receiver ECEF XYZ and receiver clock bias using a four-state iterative weighted least-squares system. The implementation uses column-pivoted QR and singular-value/condition checks, then applies convergence and normalized-residual gates.
+SppWlsBaseline.solve(observations, initialEcefMeters) accepts already-derived pseudoranges, satellite ECEF coordinates and per-observation sigma. It estimates receiver ECEF XYZ plus one receiver-clock bias per distinct raw constellation code (`3 + K` states) using iterative weighted least squares. The implementation uses column-pivoted QR and singular-value/condition checks, then applies convergence and normalized-residual gates. `receiverClockBiasMeters` is populated only for one-constellation results; `receiverClockBiasMetersByConstellation` preserves each separate state.
 
-SppWlsResult.outcomeVerified is always false. A solved numerical candidate is not an integrity-certified fix. Four observations for four unknowns leave no residual degrees of freedom for outlier detection. The solver is isolated from live raw GNSS and does not decode ephemeris or satellite state.
+SppWlsResult.outcomeVerified is always false. A solved numerical candidate is not an integrity-certified fix. Residual redundancy is available only when observation count exceeds the dynamic state dimension. The solver is isolated from live raw GNSS and does not decode ephemeris or satellite state. `DiagnosticSppBridge` adds strict single-constellation time-scale, epoch-age, ECEF-frame, uncertainty and provenance gates around the numerical core; it does not convert times or connect to live analysis.
+
+### Broadcast ephemeris geometry and navigation telemetry
+
+- `EphemerisToEcefEnuCalculator.calculate` evaluates the existing Galileo broadcast-derived ECEF state at explicit GST seconds relative to the ephemeris reference week, then computes observer ENU, range, azimuth and elevation using WGS-84 geodetic coordinates. The result is `BROADCAST_EPHEMERIS_DERIVED_DIAGNOSTIC`; range-rate remains unavailable because the current propagator does not provide velocity. It is not a receiver position and is not connected to PVT.
+- `GalileoBroadcastSequenceDiagnostics.inspect` reports observed IOD changes, callback-order monotonic regressions, configured observation gaps and invalid records. These are diagnostic findings only; it neither repairs time nor infers missing-word sequence or spoofing.
+- `GnssNavigationMessageTelemetry.summarize` aggregates raw records by session/type/SVID, keeps receiver parity separate from computed Galileo CRC, records decoded word types actually observed, and leaves arrival rate unavailable when there is no positive monotonic interval. It does not claim completeness, freshness, authentication or export/UI integration.
+
+### Raw GNSS identity discovery
+
+See `astronomy/identity/GnssConstellationRegistry.kt` for documented Android constellation/SVID resolution, stable unmapped fallback labels, conservative GLONASS FCN hints, explicit active/placeholder/indeterminate classification, and immutable unknown-signal summaries. This module is currently isolated from UI, session persistence and export.
 
 ### Fusion
 

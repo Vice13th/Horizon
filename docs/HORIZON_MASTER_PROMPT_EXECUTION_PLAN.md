@@ -8,14 +8,13 @@ All work must preserve raw HAL/protocol evidence, explicit time and frame proven
 
 ## Baseline and immediate close-out
 
-The current working branch contains the GST week resolver follow-up, CRC-qualified historical word-5/word-6 association, regression tests, and technical handoff. The handset investigation found a running foreground observation service but zero raw measurement/clock rows in the selected window; it did not establish the RF/OEM cause. The current debug package was reinstalled after a signing mismatch, which deleted the prior package's local data. The device is presently unavailable over ADB.
+The published baseline contains the GST week resolver follow-up, CRC-qualified historical word-5/word-6 association, regression tests, and technical handoff. The earlier handset investigation found a running foreground observation service but zero raw measurement/clock rows in its selected window; it did not establish the RF/OEM cause. The latest validation below is a separate, short, successful acquisition session on the same handset after the current debug build was installed with `adb install -r`; no uninstall or app-data clear was performed.
 
 Before feature work proceeds:
 
-1. Run the complete JVM test gate serially, including all Android and library modules.
-2. Build the final-source debug APK and run Android lint.
-3. Run repository quality and whitespace checks; record exact test totals, lint findings, and APK SHA-256.
-4. Commit and push the verified changes to `feature/gnss-gst-week-resolution`, update PR #5 with evidence and limitations, and review the resulting CI. Keep the PR draft and do not merge.
+1. Complete the serial JVM, APK, lint, repository-quality, and whitespace gates for this implementation phase.
+2. Record current APK identity and test the app on the authorized handset without clearing app data.
+3. Commit and push the verified changes to the current feature branch, update PR #5 with evidence and limitations, and review the resulting CI. Keep the PR draft and do not merge.
 
 The isolated orbit-catalog HTTP tests passed when rerun without proxy injection, and the full app test task passed serially. This supports a test-runner/environment sensitivity hypothesis but is not sufficient to call the earlier five assertion failures environmental; the full module gate remains required.
 
@@ -72,15 +71,25 @@ The isolated orbit-catalog HTTP tests passed when rerun without proxy injection,
 - Preserve device evidence with exact build identity, time-bounded logs, permissions, environment, and failure/recovery behavior. A disconnected ADB target is a stated blocker, not inferred acceptance.
 - Do not merge the GST PR or mark end-to-end GNSS accepted until scientific replay, device acquisition, and reference-truth gates are closed.
 
+## Current validation receipt
+
+- JVM: `:app:testPrimaryDebugUnitTest`, `:propagation-contract:test`, and `:orbitcore-bridge:testDebugUnitTest` passed; the app suite reported 776 tests, 0 failures, 3 skipped.
+- Build/lint: `:app:assemblePrimaryDebug` and `:app:lintPrimaryDebug` passed. Lint reported 53 warnings and 4 hints, with no errors. Repository consistency and `git diff --check` passed.
+- APK: `app/build/outputs/apk/primary/debug/app-primary-debug.apk`, package `horizon.observatory.v2.debug`, version `2.0.0-alpha.2`, SHA-256 `6675D0CDECC02AD932635AB48F6B845197AD3DB1530AF42BA40CD869799D0F78`.
+- Device: Samsung SM-A075F, Android 17 / API 37. The existing device script was updated to accept this model on API 36 or newer (it previously blocked API 37 before install). The package was installed with `adb install -r`, preserving its data.
+- Acquisition smoke test: a new UI-started observation session ran for 47 seconds and finalized as `COMPLETED`. `HorizonHealth` reported `gnss=AVAILABLE`, `cellular=AVAILABLE`, and an increasing observation count (2,892 in the last sampled health event before stop); Android GNSS provider logs reported 11 SVs across GPS, GLONASS, Galileo, and BeiDou, with 10 marked used. No app crash, low-memory, or illegal/concurrent session-transition signature was observed.
+- Scope: this is a successful device acquisition/lifecycle smoke test, not a validation of the new isolated identity/telemetry/SPP/ENU modules on the handset. Those modules remain unconnected to the live UI/session pipeline, and no independent raw-to-PVT truth or operational-positioning claim is made.
+
 ## Execution status
 
 | Workstream | Status |
 |---|---|
-| GST handoff and bounded historical association | Implemented locally; final-source publication gate in progress |
-| Unknown identity/signature registry | Planned; must first be reconciled with existing mappings and session models |
-| Navigation UI/fusion/RINEX/ESP32 adapters | Existing raw capture/export paths require feature-by-feature evidence review; integration is not assumed |
-| Time alignment and diagnostic SPP seam | Existing numerical cores are documented as diagnostic/isolated; live integration remains gated |
-| Broadcast ephemeris-to-ECEF/ENU | Requires ICD/fixture verification before implementation can be treated as valid |
-| Multi-constellation single-frequency WLS | Deferred until time-scale and bias semantics are independently specified |
+| GST handoff and bounded historical association | Published baseline; PR #5 remains draft |
+| Unknown identity/signature registry | Implemented as a pure module with synthetic tests; live UI/session/export integration and device capture remain open |
+| Navigation message telemetry | Implemented as a pure summary with CRC/parity separation and tests; no UI/fusion/RINEX/ESP32 integration or Galileo completion/authentication claims |
+| Time alignment and diagnostic SPP seam | Single-constellation validation bridge implemented and tested; not wired to live session analysis and no cross-constellation conversion is performed |
+| Broadcast ephemeris-to-ECEF/ENU | Galileo reference-week diagnostic chain and IOD/time-gap findings implemented with synthetic/reference-vector tests; real capture, absolute GST, and independent second-implementation validation remain open |
+| Multi-constellation WLS | Numerical solver supports K=1/2/3 separate clock states and `3 + K` observation minimum; GPS-only pseudorange deriver remains unchanged and Galileo/BeiDou signal/time-scale handling is still gated |
+| Handset acquisition smoke test | Current debug APK installed and a 47-second session completed on SM-A075F / Android 17; scientific PVT qualification and live integration of new diagnostic modules remain open |
 
 The attached master-prompt DOCX was extracted locally to a git-ignored `.firecrawl/` artifact for analysis; it is not included in the repository changes.

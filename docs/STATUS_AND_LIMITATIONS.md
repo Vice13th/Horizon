@@ -10,10 +10,14 @@
 | Galileo I/NAV and CED | Diagnostic implementation | Nominal words, CRC-24Q, typed words 1-4, bounded grouping | Authentication, full constellation coverage or qualified live ephemeris |
 | Galileo ECEF and clock | Numerical and historical external screening | Reference-week propagation; 4,616 RINEX/SP3 comparisons | Fully aligned SISRE, absolute GST, signal-specific BGD or live PVT |
 | GST week resolution | Implemented, isolated; synthetic CRC-qualified word-5/word-6 association | Integer week/TOW resolution when caller supplies independent inclusive GST bounds; historical I/NAV association by session/SVID/120 s window/equal TOW | Independent live GST bounds, GGTO, receiver timing uncertainty, real-word replay or live PVT |
+| GNSS identity discovery | Implemented, pure/isolated | Android constellation code and documented SVID range resolution; stable unknown fallback; GLONASS FCN convention retained only as an unverified hint; activity classification and batch signature summaries | Live UI/session/export integration, device-specific mapping qualification, or identity inferred from carrier frequency |
+| Navigation callback telemetry | Implemented, pure/isolated | Session/type/SVID counts, receiver parity vs Galileo CRC counts, observed word types, timestamp-span arrival rate | Live card/fusion/export integration, completeness claims, OSNMA authentication or decoded non-Galileo navigation words |
 | Android TimeOffset | Software contract verified | Additive API/HAL convention, synthetic and 117 public nonzero GPS rows | Independent physical sign calibration |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
-| SPP/WLS | Implemented, isolated numerical core | Four-state single-epoch WLS from supplied ranges and satellite ECEF; QR/SVD checks; synthetic tests | Live GNSS position, DOP/covariance, integrity or ground-truth accuracy |
+| SPP/WLS | Implemented, isolated numerical core | Single-epoch WLS from supplied ranges and satellite ECEF; QR/SVD checks; one clock bias per active constellation; synthetic K=1/2/3 tests | Live GNSS position, DOP/covariance, integrity or ground-truth accuracy |
+| Diagnostic SPP bridge | Implemented, isolated | Single-constellation time/frame/source/epoch-age/uncertainty checks and reason-coded abstention before WLS | Live session wiring, time-scale conversion, ephemeris trust or surveyed accuracy |
+| Galileo broadcast ECEF-to-ENU | Implemented, diagnostic/isolated | Existing reference-week broadcast propagation plus WGS-84 observer ENU, range and angles; range-rate unavailable | Absolute GST anchoring, signal corrections, independent capture validation or receiver position |
 | Fusion | Implemented diagnostics | Time-based associations, source freshness, robust MAD deviation candidates | ESKF, factor graph, shared physical state or causal fault diagnosis |
 | Orbit catalog and prediction | Implemented, gated by data/identity/backend | Explicit catalog ingestion, SGP4/SDP4 bridge, observer-relative geometry | Measured satellite range or guaranteed propagation accuracy for all inputs |
 | Neural Lab | Implemented intake feature | Bounded local GNSSLogger CSV parser and aggregate summary | Neural training/inference, NLOS classification or PVT correction |
@@ -29,7 +33,7 @@
 ## Important numerical limits
 
 - GPS pseudorange derivation supports GPS L1 C/A only.
-- SPP/WLS requires one consistent constellation/time system and four unknowns. Mixed constellations are rejected because there are no inter-system clock-bias states.
+- SPP/WLS numerical core uses three position unknowns plus one receiver-clock state per active constellation; upstream time-scale/bias compatibility is not established by that model. The diagnostic bridge remains single-constellation.
 - The WLS solver does not emit a covariance matrix or DOP.
 - Fusion's 500 ms association tolerance, source freshness windows and 3.5 MAD-scaled threshold are configurable diagnostics, not calibrated physical limits.
 - Orbit identity mapping is not guessed; without a valid identity table, records can remain unmatched.

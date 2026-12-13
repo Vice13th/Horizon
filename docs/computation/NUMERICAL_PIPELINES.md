@@ -108,18 +108,18 @@ The solver accepts one epoch of already-derived pseudoranges, satellite ECEF coo
 
 ### 3.1 State and measurement model
 
-The unknown state is:
+For the `K` constellations represented in the epoch, the unknown state is:
 
 $$
-\mathbf{x}=[x_r,y_r,z_r,b_r]^T
+\mathbf{x}=[x_r,y_r,z_r,b_{r,c_1},\dots,b_{r,c_K}]^T
 $$
 
-where receiver ECEF position $(x_r,y_r,z_r)$ and receiver clock bias $b_r$ are in metres.
+where receiver ECEF position $(x_r,y_r,z_r)$ and each per-constellation receiver clock bias $b_{r,c_j}$ are in metres. The minimum observation count is `3 + K`; redundant residual degrees of freedom exist only when `N > 3 + K`.
 
 For satellite $i$:
 
 $$
-\hat P_i=\rho_i(\mathbf{x}_r,\mathbf{x}_{s,i})+b_r-b_{s,i}+d_i
+\hat P_i=\rho_i(\mathbf{x}_r,\mathbf{x}_{s,i})+b_{r,c(i)}-b_{s,i}+d_i
 $$
 
 - $\rho_i$: Euclidean geometric range between receiver trial position and supplied satellite ECEF position, metres;
@@ -156,20 +156,22 @@ $$
 
 and the weighted right-hand side is $v_i/\sigma_i$.
 
-The implementation solves the weighted least-squares system directly with Householder QR and column pivoting. It does not form normal equations. A one-sided Jacobi SVD of the small $R$ factor is used to estimate numerical rank and the 2-norm condition number.
+The implementation solves the weighted least-squares system directly with Householder QR and column pivoting. It does not form normal equations. A one-sided Jacobi SVD of the small $R$ factor is used to estimate numerical rank and the 2-norm condition number. The numerical core exposes one receiver-clock state per raw constellation code. It does not perform GST/GPST/BDT conversion or signal-bias calibration; callers must supply already compatible range and satellite-state inputs.
 
 Default numerical guards:
-- minimum observations: 4;
+- minimum observations: `max(4, 3 + K)`;
 - maximum iterations: 12;
 - position/clock update convergence threshold: $10^{-4}$ m;
 - maximum normalized residual: 8;
 - maximum weighted design-matrix condition number: $10^{12}$.
 
-At least four observations are needed for four unknowns, but residual redundancy is only available when more than four observations are used. The result exposes `residualRedundancyAvailable` accordingly.
+For one constellation, four observations are needed for four unknowns. For multiple constellations, each independent clock adds one unknown and one required observation. Residual redundancy is only available when observation count exceeds the state dimension; the result exposes `stateDimension` and `residualRedundancyAvailable` accordingly.
 
 ### 3.3 Abstention and output limits
 
-The solver rejects insufficient observations, invalid/non-finite values, duplicate satellite identities, mixed constellations, singular geometry, excessive condition number, non-convergence and residual-gate failures.
+The solver rejects insufficient observations, invalid/non-finite values, duplicate satellite identities, singular geometry, excessive condition number, non-convergence and residual-gate failures. It does not reject multiple constellations merely because they differ; instead it allocates an independent clock state for each. This is a numerical model change, not validation of mixed-system time alignment.
+
+`DiagnosticSppBridge` is an opt-in validation seam around the existing solver. It currently accepts a single constellation only and abstains on missing epochs, incompatible time scales, non-ECEF states, excessive state age, duplicate satellites, invalid uncertainty, or mixed state provenance. Its output is always `DIAGNOSTIC_UNVERIFIED`; it is not wired into session analysis.
 
 A `SOLVED` result means the supplied mathematical inputs passed the implemented numerical gates. It does **not** mean:
 - the supplied satellite states or corrections are physically correct;

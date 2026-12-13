@@ -41,6 +41,20 @@ object CoordinateTransforms {
     }
 
     fun ecefToEnu(observerEcef: EcefState, targetEcef: EcefState, obsLatRad: Double, obsLonRad: Double): DoubleArray {
+        return ecefPositionToEnu(
+            observerEcef,
+            EcefPositionKm(targetEcef.xKm, targetEcef.yKm, targetEcef.zKm),
+            obsLatRad,
+            obsLonRad
+        )
+    }
+
+    fun ecefPositionToEnu(
+        observerEcef: EcefState,
+        targetEcef: EcefPositionKm,
+        obsLatRad: Double,
+        obsLonRad: Double
+    ): DoubleArray {
         val dx = targetEcef.xKm - observerEcef.xKm
         val dy = targetEcef.yKm - observerEcef.yKm
         val dz = targetEcef.zKm - observerEcef.zKm
