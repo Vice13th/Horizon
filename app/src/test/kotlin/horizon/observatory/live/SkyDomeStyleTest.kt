@@ -19,4 +19,15 @@ class SkyDomeStyleTest {
         assertEquals("E5", SkyDomeStyle.label(6, 5))
         assertEquals("?9", SkyDomeStyle.label(99, 9))
     }
+
+    @Test fun constellationNamesAreHumanReadableAndUnknownCodesRemainExplicit() {
+        assertEquals("GPS", SkyDomeStyle.constellationName(1))
+        assertEquals("SBAS", SkyDomeStyle.constellationName(2))
+        assertEquals("GLONASS", SkyDomeStyle.constellationName(3))
+        assertEquals("QZSS", SkyDomeStyle.constellationName(4))
+        assertEquals("BeiDou", SkyDomeStyle.constellationName(5))
+        assertEquals("Galileo", SkyDomeStyle.constellationName(6))
+        assertEquals("IRNSS / NavIC", SkyDomeStyle.constellationName(7))
+        assertEquals("Unmapped constellation (Android type 99)", SkyDomeStyle.constellationName(99))
+    }
 }

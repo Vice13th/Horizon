@@ -38,7 +38,8 @@ object IntegrityAudit {
  *
  * Rows must be provided in strictly increasing sequence order, as emitted by
  * ObservationDao.getObservationPage(). It retains counters and prior clock values only,
- * rather than a second list of all observations.
+ * rather than a second list of all observations. Source-time regressions are compared per
+ * known timestamp domain; unknown-domain rows are counted but not compared.
  */
 class IncrementalIntegrityAudit {
     private var count = 0
@@ -48,7 +49,7 @@ class IncrementalIntegrityAudit {
     private var previousIngestion: Long? = null
     private var ingestionNonDecreasing = true
     private var ingestionCount = 0
-    private var previousSource: Long? = null
+    private val previousSourceByDomain = mutableMapOf<TimestampDomain, Long>()
     private var sourceRegressions = 0
     private var sourceCount = 0
 
@@ -71,10 +72,12 @@ class IncrementalIntegrityAudit {
         }
 
         row.sourceMonotonicTimestampNs?.let { timestamp ->
-            val previous = previousSource
-            if (previous != null && timestamp < previous) sourceRegressions += 1
-            previousSource = timestamp
             sourceCount += 1
+            if (row.timestampDomain != TimestampDomain.UNKNOWN) {
+                val previous = previousSourceByDomain[row.timestampDomain]
+                if (previous != null && timestamp < previous) sourceRegressions += 1
+                previousSourceByDomain[row.timestampDomain] = timestamp
+            }
         }
     }
 
@@ -122,5 +125,6 @@ data class RawObservationView(
     val sequenceNumber: Long,
     val sourceMonotonicTimestampNs: Long?,
     val ingestionMonotonicTimestampNs: Long? = sourceMonotonicTimestampNs,
-    val provider: String = "UNKNOWN"
+    val provider: String = "UNKNOWN",
+    val timestampDomain: TimestampDomain = TimestampDomain.UNKNOWN
 )

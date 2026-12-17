@@ -103,6 +103,10 @@ class SessionRepositoryImpl(
         observationDao.getObservationPage(sessionId, afterSequence, limit)
     override suspend fun getRecentObservationsSnapshot(sessionId: String, limit: Int): List<ObservationEntity> =
         observationDao.getRecentObservationsSnapshot(sessionId, limit).asReversed()
+    override suspend fun getRecentPanelObservationsSnapshot(
+        sessionId: String,
+        perTypeLimit: Int
+    ): List<ObservationEntity> = observationDao.getRecentPanelSnapshot(sessionId, perTypeLimit)
     override suspend fun getRecentObservationWindowSnapshot(sessionId: String, limit: Int): ObservationWindowSnapshot =
         observationDao.getRecentObservationWindowSnapshot(sessionId, limit)
     override suspend fun countObservations(sessionId: String): Int = observationDao.countForSession(sessionId)

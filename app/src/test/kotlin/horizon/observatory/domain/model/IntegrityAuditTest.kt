@@ -9,6 +9,11 @@ import kotlinx.coroutines.runBlocking
 
 class IntegrityAuditTest {
     @Test
+    fun unrecognizedStoredTimestampDomainRemainsUnknown() {
+        assertEquals(TimestampDomain.UNKNOWN, TimestampDomain.fromStoredValue("FUTURE_DOMAIN"))
+    }
+
+    @Test
     fun contiguousAndMonotonicSessionPasses() {
         val result = IntegrityAudit.audit(listOf(
             RawObservationView(1, 100),
@@ -31,12 +36,25 @@ class IntegrityAuditTest {
     @Test
     fun sourceTimestampRegressionDoesNotFailIngressIntegrity() {
         val result = IntegrityAudit.audit(listOf(
-            RawObservationView(sequenceNumber = 1, sourceMonotonicTimestampNs = 300, ingestionMonotonicTimestampNs = 100),
-            RawObservationView(sequenceNumber = 2, sourceMonotonicTimestampNs = 200, ingestionMonotonicTimestampNs = 200)
+            RawObservationView(sequenceNumber = 1, sourceMonotonicTimestampNs = 300, ingestionMonotonicTimestampNs = 100, timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS),
+            RawObservationView(sequenceNumber = 2, sourceMonotonicTimestampNs = 200, ingestionMonotonicTimestampNs = 200, timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS)
         ))
         assertTrue(result.ingestionTimestampsNonDecreasing)
         assertEquals(1, result.sourceTimestampRegressions)
         assertTrue(result.isClean)
+    }
+
+    @Test
+    fun sourceTimestampRegressionsAreComparedWithinKnownDomains() {
+        val result = IntegrityAudit.audit(listOf(
+            RawObservationView(1, 300, timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS),
+            RawObservationView(2, 100, timestampDomain = TimestampDomain.SOURCE_TIMESTAMP),
+            RawObservationView(3, 200, timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS),
+            RawObservationView(4, 50)
+        ))
+
+        assertEquals(4, result.sourceTimestampedObservationCount)
+        assertEquals(1, result.sourceTimestampRegressions)
     }
 
     @Test

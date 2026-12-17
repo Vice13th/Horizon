@@ -4,7 +4,8 @@ package horizon.observatory.analysis
  * Shared row/sample limits used by the bounded analysis panels.
  *
  * These are presentation and memory bounds, not fixed elapsed-time windows or
- * claims about the completeness of a recorded session.
+ * claims about the completeness of a recorded session. The observation limit is
+ * applied independently to each persisted observation type.
  */
 object PanelScopePolicy {
     const val OBSERVATION_WINDOW_LIMIT = 512
@@ -75,10 +76,9 @@ object PanelScopePolicy {
         }.joinToString(separator = " · ", prefix = if (sampleCount < 0 || sampleLimit <= 0 || sampleCount > sampleLimit) " · " else "")
         val windowIssues = buildList {
             if (windowCount < 0) add("INVALID WINDOW COUNT")
-            if (windowLimit <= 0) add("INVALID WINDOW LIMIT")
-            if (windowCount >= 0 && windowLimit > 0 && windowCount > windowLimit) add("WINDOW CAP EXCEEDED")
-        }.joinToString(separator = " · ", prefix = if (windowCount < 0 || windowLimit <= 0 || windowCount > windowLimit) " · " else "")
+            if (windowLimit <= 0) add("INVALID PER-TYPE WINDOW LIMIT")
+        }.joinToString(separator = " · ", prefix = if (windowCount < 0 || windowLimit <= 0) " · " else "")
         return "$statisticLabel · n=$sampleCount/$sampleLimit $populationLabel$sampleIssues · " +
-            "window=$windowCount/$windowLimit observations$windowIssues · $unitLabel · $timeBasisLabel"
+            "window=$windowCount rows, max $windowLimit per observation type$windowIssues · $unitLabel · $timeBasisLabel"
     }
 }

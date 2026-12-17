@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-17 — Session start/stop and live snapshot resilience
+
+- Session controls now expose STOP during the asynchronous start window, and the service completes a pending stop after startup instead of losing the command or leaving a foreground service stranded. Starts received during shutdown are deferred until finalization completes, and the stop latch is cleared only after a successful close.
+- Shared panels now read a bounded newest window per persisted observation type, so high-rate streams cannot evict rare types from the common UI snapshot. Empty refreshes retain the last committed rows for that same session; new sessions still start empty until evidence is persisted.
+- Added focused policy tests for pending stop completion and same-session snapshot retention, plus a Room regression test for rare-type retention past a global suffix. Device verification is pending.
+
+## 2026-12-17 — GNSS Health constellation names and device audit
+
+- GNSS Health now labels current-evidence rows and constellation summaries with human-readable constellation names (GPS, SBAS, GLONASS, QZSS, BeiDou, Galileo, IRNSS / NavIC). Unrecognized Android constellation codes remain explicitly unmapped and include their numeric code.
+- Added pure JVM coverage for known names and unknown-code behavior.
+- Ran a 334-second foreground session on Samsung SM-A075F / Android 17, sampled the GNSS Health screen 21 times during 258 seconds, stopped explicitly, confirmed `COMPLETED`, and reviewed finalized delivery counters and the app-reported export result.
+- The screen remained populated in all 21 samples, but a short-window reduction was observed once (23 C/N0 samples / 6 correlated rows versus the usual ~70 / ~55), recovering on the next sample. The same run recorded callback rejections; this is not evidence of lossless acquisition.
+- Smoke-opened the primary sections and available utility screens. Fusion remained disabled, Cellular and antenna metadata were unavailable, and no CP210x device was attached. See [the full audit receipt](docs/verification/LIVE_APP_AUDIT_2026-12-17.md) for precise limits.
+
+## Follow-up — Domain-aware source timestamp diagnostics
+
+- Updated integrity audit, session analysis, export preflight and session finalization to compare source timestamp regressions within known timestamp domains; unknown-domain values are counted but not compared. Ingestion timestamp integrity remains unchanged.
+- Added same-domain/interleaved-domain and cross-domain regression tests. No Room or export schema migration is required.
+- Historical global regression counts remain recorded as results of the prior implementation; they are not comparable with the updated diagnostic. No archived device session was recalculated.
+
+## 2026-12-13 — Bounded sensor persistence
+
+- Added sensor-only collector batches capped at 16 observations or 50 ms, whichever occurs first; source close flushes a final partial batch. Sampling rate, raw values, timestamps and callback acceptance/rejection accounting are unchanged.
+- Changed Room pending-to-evidence drains to move ordered batches of at most 128 rows atomically. Each row is still durably enqueued before collector delivery is acknowledged; no Room schema change or destructive migration was made.
+- Added JVM coverage for maximum batch size, final partial batches and timeout flush, plus Android Room coverage for ordering, duplicate protection, transaction rollback, queue recovery and drains exceeding one batch.
+- Focused validation passed: 5 JVM tests across the batching and sensor-source suites; 6 Room instrumentation tests on Samsung SM-A075F / Android 17. Primary Debug APK assembled (SHA-256 `42F1542342A93DE981E0A5A14F873FF907F0497D9CF7CD73C20483A555BEF540`).
+- No post-change live sensor capture was completed, so improvement over the previously observed 78.98% channel-full rejection rate is unverified. The device UI was gated behind a Telegram biometric prompt during the attempted smoke launch.
+- Reworked the Overview session-control responsive threshold to prevent three actions from compressing the `CREATE SESSION` label below 440 dp; added width/font-scale policy coverage. Visual device verification remains pending because the handset was locked.
+
 ## 2026-12-13 — GNSS health, evidence telemetry, and live device verification
 
 - Added the main GNSS health/control surface, current-window signal and clock diagnostics, delivery counters, and a local read-only assistant decision log. Candidate indicators remain diagnostics; they are not spoofing/NLOS verdicts or integrity guarantees.
@@ -9,7 +38,7 @@
 - Latest Android verification: 765 JVM tests passed across app (733), Neural Lab (15), Neural Lab contracts (4), and OrbitCore bridge (13); connected instrumentation reported 39 passed and 2 skipped; app/library lint and Primary Debug APK assembly passed. The two skipped tests are the existing Room migration tests.
 - Installed APK on Samsung SM-A075F / Android 17 matched the build artifact SHA-256. A foreground 82-second live session finalized with 5,289 contiguous persisted observations and exact GNSS raw/clock/status/navigation callback-to-persistence reconciliation.
 - Live evidence and limitations are recorded in [the device verification receipt](docs/verification/LIVE_GNSS_CAPTURE_2026-12-13.md) and its sanitized [machine-readable artifact](artifacts/live-gnss-capture-2026-12-13.json). The raw location-bearing session ZIP remains on the device and is not committed.
-- Material limitation: sensor callback queues rejected 12,936 of 16,378 sensor rows (78.98%) as full; the session audit counted 1,763 cross-stream source-timestamp regressions while ingestion order remained monotonic. Causes and impact require follow-up; no position accuracy, integrity, or calibrated uncertainty is claimed.
+- Material limitation: sensor callback queues rejected 12,936 of 16,378 sensor rows (78.98%) as full; the legacy global source-time audit counted 1,763 regressions while ingestion order remained monotonic. Causes and impact require follow-up; no position accuracy, integrity, or calibrated uncertainty is claimed.
 - Existing source and documentation work in the dirty checkout was published together; no APK, raw observations, coordinates, screenshots, or local database was added to source control.
 
 ## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2

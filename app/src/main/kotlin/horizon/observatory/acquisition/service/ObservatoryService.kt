@@ -110,6 +110,7 @@ class ObservatoryService : Service() {
     private val sessionRecoveryReady = CompletableDeferred<Unit>()
     private val sessionRecoverySucceeded = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
+    private val restartAfterStopRequested = AtomicBoolean(false)
     private val stopInProgress = AtomicBoolean(false)
     private val radioScanMutex = Mutex()
     /** Closes the window between "start requested" and `currentSessionId` being assigned on the IO thread. */
@@ -327,6 +328,11 @@ class ObservatoryService : Service() {
     }
 
     private fun handleActionStart() {
+        if (stopRequested.get() || stopInProgress.get()) {
+            restartAfterStopRequested.set(true)
+            Log.i(SERVICE_TAG, "Deferring start request until the active session finishes stopping")
+            return
+        }
         ContinuityStatusHub.report(ContinuityServiceStatus.STARTING)
         if (!canStartLocationForegroundService()) {
             ContinuityStatusHub.report(ContinuityServiceStatus.FAILED, ContinuityFailure.PERMISSION_MISSING)
@@ -377,6 +383,10 @@ class ObservatoryService : Service() {
     }
 
     private fun startObserving() {
+        if (stopRequested.get() || stopInProgress.get()) {
+            restartAfterStopRequested.set(true)
+            return
+        }
         if (currentSessionId != null) {
             ContinuityStatusHub.report(ContinuityServiceStatus.ACTIVE)
             restoreNavigationOverlayIfRequested()
@@ -443,6 +453,21 @@ class ObservatoryService : Service() {
                         )
                     }
                 }
+                when (
+                    ObservatoryServiceStartPolicy.postStartAction(
+                        stopRequested = stopRequested.get(),
+                        sessionActive = currentSessionId != null
+                    )
+                ) {
+                    ObservatoryServiceStartPolicy.PostStartAction.CONTINUE -> Unit
+                    ObservatoryServiceStartPolicy.PostStartAction.STOP_SESSION -> stopObserving()
+                    ObservatoryServiceStartPolicy.PostStartAction.STOP_SERVICE -> {
+                        startRequested.set(false)
+                        ContinuityStatusHub.report(ContinuityServiceStatus.STOPPED)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                }
             } catch (ce: CancellationException) {
                 currentSessionId?.let { ProcessSessionWriterGate.instance.closeIngress(it) }
                 startRequested.set(false)
@@ -473,42 +498,61 @@ class ObservatoryService : Service() {
         )
         try {
             source.start()
-            source.observationFlow.collect { observation ->
+            suspend fun persistBatch(observations: List<RawObservation>) {
                 // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
-                gnssAccounting.recordCollectorReceipt(observation.type)
-                sensorAccounting.recordCollectorReceipt(observation.type)
+                observations.forEach { observation ->
+                    gnssAccounting.recordCollectorReceipt(observation.type)
+                    sensorAccounting.recordCollectorReceipt(observation.type)
+                }
                 val admitted = ProcessSessionWriterGate.instance.withWriter(sessionId) {
                     ingressMutex.withLock {
                         if (currentSessionId != sessionId) return@withLock
-                        val seq = sequencer?.nextSequenceNumber() ?: return@withLock
-                        val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
-                        val stamped = observation.copy(
-                            sequenceNumber = seq,
-                            ingestionMonotonicTimestampNs = ingressNs
-                        )
-                        val resilienceUpdate = resilienceRuntime?.accept(stamped)
-                        if (stamped.type == ObservationType.GNSS_FIX) {
-                            publishObservedGnssFix(stamped)
-                        }
-                        ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
-                        // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
-                        withContext(NonCancellable) {
-                            gnssAccounting.enqueueDurably(stamped.type) {
-                                sensorAccounting.enqueueDurably(stamped.type) {
-                                    observationQueue.enqueue(sessionId, stamped)
-                                }
+                        val stampedBatch = ArrayList<RawObservation>(observations.size)
+                        for (observation in observations) {
+                            val seq = sequencer?.nextSequenceNumber() ?: return@withLock
+                            val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
+                            val stamped = observation.copy(
+                                sequenceNumber = seq,
+                                ingestionMonotonicTimestampNs = ingressNs
+                            )
+                            stampedBatch += stamped
+                            val resilienceUpdate = resilienceRuntime?.accept(stamped)
+                            if (stamped.type == ObservationType.GNSS_FIX) {
+                                publishObservedGnssFix(stamped)
                             }
-                            if (resilienceUpdate != null) {
-                                persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
+                            ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
+                            // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
+                            withContext(NonCancellable) {
+                                gnssAccounting.enqueueDurably(stamped.type) {
+                                    sensorAccounting.enqueueDurably(stamped.type) {
+                                        observationQueue.enqueue(sessionId, stamped)
+                                    }
+                                }
+                                if (resilienceUpdate != null) {
+                                    persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
+                                }
                             }
                         }
                         observationQueue.drain(sessionId)
-                        liveObservationBus.publish(sessionId, stamped.toObservationEntity(sessionId))
+                        stampedBatch.forEach { stamped ->
+                            liveObservationBus.publish(sessionId, stamped.toObservationEntity(sessionId))
+                        }
                     }
                 }
                 if (!admitted && currentSessionId == sessionId) {
-                    Log.w(SERVICE_TAG, "Writer ingress rejected observation for session=" + sessionId)
+                    Log.w(SERVICE_TAG, "Writer ingress rejected observation batch for session=" + sessionId)
                 }
+            }
+
+            if (source === sensorSource) {
+                source.observationFlow.collectBatches(
+                    maxBatchSize = SENSOR_PERSISTENCE_BATCH_SIZE,
+                    maxWaitMs = SENSOR_PERSISTENCE_BATCH_MAX_WAIT_MS
+                ) { observations ->
+                    persistBatch(observations)
+                }
+            } else {
+                source.observationFlow.collect { observation -> persistBatch(listOf(observation)) }
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -525,7 +569,11 @@ class ObservatoryService : Service() {
     private fun requestStopObserving() {
         stopRequested.set(true)
         if (currentSessionId == null) {
-            if (!startRequested.get()) stopSelf()
+            if (!startRequested.get()) {
+                stopSelf()
+            } else {
+                ContinuityStatusHub.report(ContinuityServiceStatus.STOPPING)
+            }
             return
         }
         stopObserving()
@@ -535,8 +583,9 @@ class ObservatoryService : Service() {
         val requestedSessionId = currentSessionId ?: return
         if (!stopInProgress.compareAndSet(false, true)) return
         serviceScope.launch {
+            var completed = false
+            var restartAfterShutdown = false
             try {
-                var completed = false
                 val deadline = ShutdownDeadline.after(SHUTDOWN_TIMEOUT_MS)
                 try {
                     completed = withTimeoutOrNull(deadline.remainingMillis()) {
@@ -613,9 +662,22 @@ class ObservatoryService : Service() {
                     Log.e(SERVICE_TAG, "Session shutdown incomplete; no closeSession was authorized session=" + requestedSessionId)
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                restartAfterShutdown = ObservatoryServiceStartPolicy.shouldRestartAfterStop(
+                    shutdownCompleted = completed,
+                    restartRequested = restartAfterStopRequested.get()
+                )
+                if (!restartAfterShutdown) stopSelf()
             } finally {
                 stopInProgress.set(false)
+            }
+            if (completed) {
+                stopRequested.set(false)
+                if (
+                    restartAfterShutdown &&
+                    restartAfterStopRequested.compareAndSet(true, false)
+                ) {
+                    handleActionStart()
+                }
             }
         }
     }
@@ -919,6 +981,9 @@ class ObservatoryService : Service() {
     }
 
     companion object {
+        private const val SENSOR_PERSISTENCE_BATCH_SIZE = 16
+        private const val SENSOR_PERSISTENCE_BATCH_MAX_WAIT_MS = 50L
+
         const val ACTION_START = "ACTION_START"
         const val ACTION_RECOVER_STALE_SESSIONS = "ACTION_RECOVER_STALE_SESSIONS"
         private const val KEY_RECOVERY_ONLY_PENDING = "recovery_only_pending"

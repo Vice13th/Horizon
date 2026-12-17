@@ -43,16 +43,19 @@ sequenceDiagram
     participant BUS as LiveObservationBus
     OS->>SRC: measurement / status / sensor callback
     SRC->>SVC: RawObservation
+    Note over SRC,SVC: Sensor source only: collect up to 16 rows or 50 ms; flush partial batch on source close
     SVC->>GATE: enter(sessionId)
     GATE-->>SVC: admitted
     SVC->>SVC: assign sequence + ingress monotonic timestamp
     SVC->>Q: enqueue(sessionId, stamped observation)
     Q->>DB: insert pending row
-    Note over Q,DB: drain moves pending row to observations transactionally
+    Note over Q,DB: drain moves ordered batches up to 128 rows to observations transactionally
     SVC->>BUS: publish compact live signal
 ~~~
 
 Source event time and Horizon ingress time are not interchangeable. The bus is for live refresh; Room is the durable record.
+
+Sensor batching changes consumer scheduling and transaction amortization only. Android callbacks still use the existing bounded 64-item callbackFlow buffer and non-blocking send; a full or closed channel remains an explicit rejected callback. Each accepted observation is enqueued durably as an individual pending row before the collector proceeds, and is only then eligible for the ordered transactional batch drain. Batches do not decimate observations or change sequence/timestamp assignment. On source close, the collector drains the final partial batch before its flow job completes. A session is not finalized until source jobs have joined and the normal queue-empty and integrity barriers pass.
 
 ## 4. Analysis snapshot lifecycle
 

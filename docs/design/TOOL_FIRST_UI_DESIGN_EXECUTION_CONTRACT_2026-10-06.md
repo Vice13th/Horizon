@@ -139,7 +139,7 @@ Do not:
 - mutate raw observations;
 - alter evidence semantics.
 
-Keep the existing 512-observation live UI projection boundary unless new evidence proves a safer architecture.
+Keep live UI analysis bounded, but preserve up to 512 newest rows per persisted observation type. A single global suffix is not safe for multi-rate sources because high-rate streams can evict rarer evidence from every panel.
 
 Do not modify OrbitCore / SGP4 / SDP4 / propagation / Observation Bus / Room / export semantics during UI work unless a fresh evidence-backed defect requires intervention.
 

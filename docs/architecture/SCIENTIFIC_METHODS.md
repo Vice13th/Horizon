@@ -111,7 +111,7 @@ Common test: `z = (median(last W epochs) âˆ’ median(preceding â‰¤B epoch
 
 ## 17. Current Fusion Lab validation boundary — 2026-10-25
 
-- Historical UI analysis is deliberately limited to the newest 512 observations. It avoids full-session materialization but is not a full-history analysis result.
+- Historical UI analysis used the newest 512 observations in one global suffix. The current UI projection keeps at most the newest 512 rows per observed type to prevent high-rate sources from evicting rare evidence; this is still bounded and is not a full-history analysis result.
 - The stop-session integrity audit uses ordered keyset pages of 512 observations and compares the accumulated audit count with the persisted count. The unit test covers page-fed audit equivalence; the full stop/drain/audit/state-transition/recovery path remains OPEN for the preserved 167,044-row database.
 - The SPP/WLS core accepts already-derived pseudoranges and satellite ECEF state; it does not derive pseudorange from `GnssClock`, decode navigation messages, build ephemeris/satellite clocks, or wire into the live app. It remains synthetic-only and `outcomeVerified` remains false.
 - No public Smartphone Decimeter Challenge/UrbanNav raw-GNSS dataset has been replayed against independent ground truth in Horizon. Published accuracy results must not be transferred to this implementation.

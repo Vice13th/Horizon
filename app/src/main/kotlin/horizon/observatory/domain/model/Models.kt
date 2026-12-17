@@ -87,7 +87,12 @@ enum class TimestampDomain {
     ANDROID_ELAPSED_REALTIME_NANOS,
     SOURCE_TIMESTAMP,
     WALL_CLOCK_UTC_MILLIS,
-    UNKNOWN
+    UNKNOWN;
+
+    companion object {
+        fun fromStoredValue(value: String): TimestampDomain =
+            entries.firstOrNull { it.name == value } ?: UNKNOWN
+    }
 }
 
 data class RawObservation(

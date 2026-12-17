@@ -88,6 +88,19 @@ For an authorized physical-device capture, verify fine-location permission and A
 
 A passing capture-integrity check does not establish positioning accuracy. This project has no validated live raw-GNSS-to-PVT truth claim; use surveyed independent truth for accuracy testing. See [the 2026-12-13 device receipt](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) for a concrete example and observed sensor backpressure limits.
 
+### Sensor persistence batching
+
+Only the sensor collector uses bounded flow batches: up to 16 callbacks or 50 ms, whichever occurs first. Source closure flushes a final partial batch. Each callback accepted by the channel is still durably written to `pending_observations` before the collector continues; Room then transfers pending rows in ordered batches of at most 128 within one transaction. Other observation sources remain on single-row collector scheduling. No samples are intentionally coalesced or downsampled, but the upstream 64-item callbackFlow buffer can still fill and reject callbacks. The change is not considered a measured loss reduction until a new finalized device session reports the per-sensor attempted/accepted/rejected counters.
+
+Focused source and Room tests:
+
+~~~powershell
+.\gradlew.bat :app:testPrimaryDebugUnitTest --tests "horizon.observatory.acquisition.service.ObservationFlowBatchingTest" --tests "horizon.observatory.acquisition.sensor.SensorObservationSourceTest"
+.\gradlew.bat :app:connectedPrimaryDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=horizon.observatory.storage.queue.ObservationPersistenceQueueInstrumentedTest"
+~~~
+
+The recorded 2026-12-13 post-change gate passed five focused JVM tests and six queue instrumentation tests on SM-A075F / Android 17. A new sensor capture was not completed; see [Build and validation](BUILD_AND_VALIDATION.md) for the exact artifact and blocker.
+
 ## 4. ESP32 firmware
 
 Compile the ESP32 sketch:

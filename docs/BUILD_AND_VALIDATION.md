@@ -13,6 +13,12 @@ This document records reproducible commands and the limits of the available evid
 
 Dependency resolution may require network access. The current wrapper uses Gradle 8.11.1; the Kotlin Gradle plugin warns that a later Kotlin release will require at least Gradle 8.14.4.
 
+## 1.1 Session lifecycle and live-panel resilience
+
+The session controls expose STOP while the foreground service is still creating its persisted session. If STOP arrives during that asynchronous start, the service either stops the newly initialized session or exits cleanly if session creation was not reached. A new START received during shutdown is deferred until successful finalization; failed shutdown does not silently launch another session. Live panels read up to 512 newest rows per persisted observation type (rather than a global 512-row suffix), keeping high-rate sources from evicting rarer evidence. The previous committed rows are retained if a same-session refresh unexpectedly returns empty; this is a display safeguard and does not restore or alter persisted evidence. The focused JVM tests are `ObservatoryServiceStartPolicyTest`, `SessionAnalysisCoordinatorTest`, and `PanelScopePolicyTest`; `ObservationDaoRecentSnapshotInstrumentedTest` covers the per-type Room query on device.
+
+Device-level verification is pending the focused Room instrumentation test and an app session with this build. No claim is made that the earlier periodic-disappearance report has been reproduced or fully diagnosed.
+
 ## 2. Android unit tests
 
 Windows PowerShell:
@@ -161,9 +167,48 @@ The latest APK was installed on the connected phone. Package identity was `horiz
 
 A separate bounded foreground capture ran from 22:12:37 to 22:13:59 device-local time (+03:30), was explicitly stopped, and reached `COMPLETED`. The export contained 5,289 observations with a contiguous sequence 1..5,289, complete nondecreasing ingestion timestamps, finalized GNSS delivery counters, and exact persisted counts for raw measurements (1,468), clock rows (81), status rows (81) and navigation-message rows (101). The embedded SQLite returned `integrity_check=ok`; ZIP CRC and all 13 member hashes passed. The archive SHA-256 was `dfb185f6c07646bd5b152bcaed9e859194bd3bfe415dd47043fdb021b993578f`.
 
-The live capture also found sensor-channel loss (12,936/16,378 attempted sensor rows rejected as channel-full, 78.98%) and 1,763 source-timestamp regressions in global sequence order. Ingestion timestamps stayed nondecreasing; per-type checks found no monotonic regressions. This does not identify a clock fault and requires investigation before relying on cross-source sensor timing. The detailed, scrubbed receipt is [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md); the machine-readable summary is [the sanitized validation artifact](../artifacts/live-gnss-capture-2026-12-13.json).
+The live capture also found sensor-channel loss (12,936/16,378 attempted sensor rows rejected as channel-full, 78.98%) and 1,763 source-timestamp regressions under the then-current global previous-value comparison. Ingestion timestamps stayed nondecreasing; per-type checks found no monotonic regressions. The source-time count is a historical, pre-domain-partition metric and is not directly comparable with the domain-aware diagnostic now used by the app. Neither count identifies a clock fault. The detailed, scrubbed receipt is [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md); the machine-readable summary is [the sanitized validation artifact](../artifacts/live-gnss-capture-2026-12-13.json).
 
 The raw session ZIP contains location-bearing observations and remains only on the authorized handset. No raw measurements or coordinates are published. This device run verifies acquisition delivery, persistence, and archive integrity only. It did not use an independent surveyed position, establish PVT accuracy, validate decoded broadcast ephemerides, calibrate uncertainty, or establish signal integrity. No ESP32 was physically tested.
+
+## 8.2 Bounded sensor persistence patch — 2026-12-13
+
+The sensor consumer now batches up to 16 flow observations or 50 ms before entering the serialized ingress/persistence path. A source-close flush preserves the final partial batch. The existing callbackFlow capacity (64) and non-blocking `trySend` remain unchanged. Accepted observations are still individually enqueued to the durable pending table; Room drains ordered batches of at most 128 rows atomically into the evidence table. Sampling requests, raw payloads, timestamp values, sequence allocation and callback rejection diagnostics are unchanged. No database schema migration was needed.
+
+| Check | Result | Interpretation |
+|---|---|---|
+| Focused JVM tests | 5 passed, 0 failures/errors/skips: `ObservationFlowBatchingTest` (2) and `SensorObservationSourceTest` (3) | Bounded batch size, timeout flush, final partial batch, sensor type mapping and callback cleanup |
+| Room instrumentation | 6 passed, 0 failures/errors/skips on Samsung SM-A075F / Android 17 | Ordered drains, 130-row multi-page drain, duplicate rejection, atomic rollback, persisted counts and pending-row recovery |
+| Android instrumentation compilation | Successful | Test sources and generated Room code compiled |
+| Primary Debug APK | Assembled; 12,505,763 bytes; SHA-256 `42F1542342A93DE981E0A5A14F873FF907F0497D9CF7CD73C20483A555BEF540` | Development artifact, package `horizon.observatory.v2.debug`, versionCode 3 / `2.0.0-alpha.2`; not a release |
+| Whitespace / patch check | `git diff --check` passed | No whitespace errors |
+| Post-change live sensor capture | Not performed | Channel-full reduction and live performance are unverified |
+
+The attempted foreground UI launch found the Samsung handset behind a Telegram biometric prompt; the app could not be opened for a new live session. Room instrumentation ran using the connected-device test runner but is not a sensor acquisition test. The prior 82-second capture's sensor rejection rate (12,936/16,378, 78.98%) remains the only live measurement and predates this patch. Do not claim that the implementation reduced loss until a new session is explicitly captured, stopped, finalized and reconciled.
+
+## 8.3 Responsive Overview session controls — 2026-12-13
+
+The previously observed clipped `CREATE SESSION` label occurred with three session actions sharing a narrow row on SM-A075F. `SessionControls` now uses that three-action layout only at a measured available width of at least 440 dp and a font scale no greater than 1.35; narrower or larger-text layouts use the less-dense two-action row with permissions below. `UiLayoutPolicyTest` covers the narrow-width, large-font, threshold, and invalid-width cases. The policy test and app compile passed in the same post-change unit-test task.
+
+The handset remained behind the biometric prompt, so the visual result on SM-A075F and other display/font-scale combinations is still unverified. A passing width-policy unit test is not a screenshot/accessibility acceptance result.
+
+## 8.4 GNSS Health constellation labels and live application audit — 2026-12-17
+
+The connected GNSS Health screen displayed numeric-only labels such as `Android constellation 1` and `C1/6`, so operators could not see constellation names. Added the shared presentation mapping and now display full names in both constellation summaries and freshness rows; unknown values retain an explicit unmapped label with the Android code. `SkyDomeStyleTest` covers GPS, GLONASS, BeiDou, Galileo, and an unknown code.
+
+On Samsung SM-A075F / Android 17 (API 37), a user-visible foreground recording ran from 15:50:00 to 15:55:34 local time (334 seconds), was explicitly stopped, reached `COMPLETED`, persisted 44,171 observations, and the Export Center reported the session package `READY`. GNSS Health was sampled 21 times over 258 seconds while recording. The status remained `RECORDING` in all samples and populated metrics were present throughout, but one sample showed 23 C/N0 samples and 6 latest correlated rows (0 used-in-fix), returning on the next 13-second sample to 72 C/N0 samples and 55 latest correlated rows. This is a transient evidence-window reduction, not proof of total UI erasure or its cause. Samples were not frequent enough to exclude shorter flickers.
+
+Finalized GNSS delivery counters recorded 331 measurement callbacks carrying 3,522 measurement rows: 1,948 accepted/enqueued and 1,574 rejected; 331 clock callbacks/rows were accepted; 331 status callbacks yielded 220 accepted and 111 rejected status rows; 123 navigation callbacks were recorded; antenna callbacks were 0. These finalized counters expose substantial upstream callback rejection and do not establish complete GNSS evidence. In the closed-session UI, the latest 512-row window reported 46 source-time regressions; this window metric is not a full-session count. The short current window provided insufficient continuous history for the C/N0, AGC, clock-drift and ADR candidate indicators; no integrity conclusion was established.
+
+The primary tabs and utility surfaces were smoke-opened. Sections that depend on absent evidence or hardware rendered explicit unavailable/disabled states: Cellular data and antenna metadata were unavailable, Fusion was disabled with no committed snapshot, and the USB Microcontroller Link found no supported CP210x device. Orbit catalog showed 32 stored element sets and stated that opening it does not access the network. Permissions for fine/coarse location were shown as granted. The app’s About route was not opened because it can launch external links. This was a bounded UI audit, not exhaustive interaction testing of every control or external workflow.
+
+`SkyDomeStyleTest` (4 tests) and the app compile passed; Primary Debug APK SHA-256 `47E6152168DED68BD739D08D90DC8606F07034C43F697F67E342B998D392BB3B` was rebuilt and installed after the label change. The installed GNSS Health screen displayed GPS, SBAS, GLONASS, BeiDou and Galileo names. Full session archive bytes were not copied off-device or independently re-verified outside the app. No coordinates or raw measurement data were copied to the repository. See [Live application audit](verification/LIVE_APP_AUDIT_2026-12-17.md).
+
+## 8.5 Domain-aware source timestamp diagnostics
+
+The integrity audit and current-window session analysis now compare source timestamps only against the prior value in the same known `TimestampDomain`. `UNKNOWN` source timestamps still count as present but are excluded from regression comparisons. The persisted Room schema and export schema are unchanged; session finalization, live analysis and export preflight all pass the stored timestamp domain into the shared audit contract. Ingestion-time integrity remains a separate global sequence-order check.
+
+Focused tests cover a same-domain regression separated by an interleaved other-domain timestamp, cross-domain values that must not be compared, and unknown-domain values that must not participate. Historical device/export counts produced by the former global comparison remain valid descriptions of those earlier runs, but cannot be treated as results from the new diagnostic. No archived device session was recalculated, and this code change does not establish a physical clock anomaly or cause.
 
 ## Related engineering references
 

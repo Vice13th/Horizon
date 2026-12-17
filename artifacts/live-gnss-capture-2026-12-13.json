@@ -40,6 +40,7 @@
     "ingestionTimestampedCount": 5289,
     "ingestionTimestampsNondecreasing": true,
     "sourceTimestampRegressionCount": 1763,
+    "sourceTimestampAuditMethod": "LEGACY_GLOBAL_PREVIOUS_VALUE_COMPARISON_ACROSS_TIMESTAMP_DOMAINS",
     "timestampDomainCountMissing": 0,
     "ingestionTimestampCountMissing": 0,
     "perTypeMonotonicRegressionCheck": "NONE_OBSERVED",

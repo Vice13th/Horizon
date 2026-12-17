@@ -1,21 +1,21 @@
 # Capability status and limitations
 
-**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-13. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md). A fresh target-device acquisition/persistence check is recorded in [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md).
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-17. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md). Device verification receipts: [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) and [Live application audit](verification/LIVE_APP_AUDIT_2026-12-17.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
 | Android observation app | Implemented | Kotlin/Compose UI, session lifecycle, acquisition sources, Room persistence, export | Universal sensor/radio availability |
 | Raw GNSS capture | Implemented, device-dependent | Android measurement/status/navigation callbacks and clock context | Complete navigation decoding or independent PVT |
-| GNSS callback delivery | Instrumented, verified on device | Per-stream attempted/accepted/rejected counters and archive conservation checks; 1,468/1,468 raw measurement rows reconciled in the 2026-12-13 short capture | Lossless callback acquisition; prior device evidence rejected 30.62% of GNSS callbacks, and the new capture does not establish a generally lossless rate |
+| GNSS callback delivery | Instrumented; device loss observed | Per-stream attempted/accepted/rejected counters; 2026-12-13 persisted 1,468/1,468 raw rows for its counted callback path, while the 2026-12-17 run rejected 1,574/3,522 raw measurement rows (44.69%) and 111/331 status rows (33.53%) | Lossless callback acquisition or complete GNSS evidence; accepted-to-persistence reconciliation does not recover pre-enqueue rejections |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
 | GNSS signal-quality indicators | Implemented, diagnostic only | C/N0 baseline shifts, AGC indicators, ADR/range-rate consistency, and receiver-clock continuity | Calibrated anomaly probability, causal multipath/NLOS diagnosis, or authenticated spoofing/jamming detection |
-| GNSS Health and assistant log | Implemented, diagnostic only | Current-window signal/clock candidate indicators, freshness/tracking rows, finalized GNSS delivery counters, and read-only local rule explanations | New independent detector, cloud/model inference, probability, or integrity verdict |
+| GNSS Health and assistant log | Implemented, diagnostic only | Current-window signal/clock candidate indicators, human-readable constellation names, freshness/tracking rows, finalized GNSS delivery counters, and read-only local rule explanations | New independent detector, cloud/model inference, probability, or integrity verdict |
 | Sky dome interaction | Implemented, presentation only | Fixed normal 1x auto-rotation, touch drag, reduced-motion stop; controls removed from inside the dome | Any change to observation bearings, event times, or analysis from camera animation; live orientation is unavailable on devices without the required sensor |
 | Session deletion | Implemented for closed sessions | Transactional deletion of COMPLETED/CRASH_CLOSED session and child observation/pending rows; active-session deletion is rejected | Recovery of deleted data or deletion of active sessions |
 | SPP/WLS | Implemented, isolated numerical core | Four-state single-epoch WLS from supplied ranges and satellite ECEF; QR/SVD checks; synthetic tests | Live GNSS position, DOP/covariance, integrity or ground-truth accuracy |
 | Fusion | Implemented diagnostics | Time-based associations, source freshness, robust MAD deviation candidates, temporal exclusion counters and snapshot feature coverage/freshness telemetry | ESKF, factor graph, shared physical state or causal fault diagnosis |
-| Sensor callback delivery | Instrumented, lossy on 2026-12-13 device run | Accepted sensor rows reconcile to Room; finalized diagnostics identify channel-full loss | Complete sensor coverage; this run rejected 78.98% of sensor rows before persistence |
+| Sensor callback delivery | Instrumented; bounded-batch persistence implemented, device re-verification pending | Accepted sensor rows reconcile to Room; sensor collection batches at most 16 observations/50 ms and Room drains ordered batches of at most 128 rows | Complete sensor coverage or proof the 2026-12-13 78.98% channel-full loss has been reduced; repeat device capture required |
 | Orbit catalog and prediction | Implemented, gated by data/identity/backend | Explicit catalog ingestion, SGP4/SDP4 bridge, observer-relative geometry | Measured satellite range or guaranteed propagation accuracy for all inputs |
 | Neural Lab | Implemented intake feature | Bounded local GNSSLogger CSV parser and aggregate summary | Neural training/inference, NLOS classification or PVT correction |
 | GNSS ML policy seam | Implemented, no runtime backend | OFF/SHADOW/guardrail logic and model identity contract | Shipped model, active inference or calibrated confidence |
@@ -29,6 +29,8 @@
 
 ## Important numerical limits
 
+- The live UI and section reports use a bounded latest window of up to 512 rows **per persisted observation type**. The aggregate UI window can exceed 512 rows and is not a full-session analysis. This prevents high-rate rows from evicting every older low-rate type, but does not guarantee that each panel has fresh or continuous evidence.
+- An empty refresh for an already-populated session retains that session's last committed UI snapshot and logs the anomaly; this is presentation resilience, not recovery of missing persisted observations.
 - GPS pseudorange derivation supports GPS L1 C/A only.
 - SPP/WLS requires one consistent constellation/time system and four unknowns. Mixed constellations are rejected because there are no inter-system clock-bias states.
 - The WLS solver does not emit a covariance matrix or DOP.
@@ -46,8 +48,9 @@
 6. Investigate upstream GNSS callback/channel backpressure; the measured 30.62% rejection rate occurs before Room and is not repaired by export.
 7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
-9. Investigate sensor callback/channel saturation and cross-stream event-time regressions; repeat device testing before relying on sensor-fusion completeness.
-10. Resolve the observed `CREATE SESSION` button-label clipping on the tested SM-A075F screen and verify accessible layouts at supported font/display scales.
+9. Re-measure sensor callback/channel saturation after bounded batching and investigate cross-stream event-time regressions; repeat device testing before relying on sensor-fusion completeness. The available post-change gate covers unit and Room behavior only; it is not a new acquisition measurement.
+10. The Overview session controls now avoid the three-action inline layout below 440 dp or above 1.35 font scale, addressing the previously observed `CREATE SESSION` clipping configuration. Verify the rendered layout on SM-A075F and at supported display/font scales; this source-level layout policy has not been visually re-verified on the locked handset.
+11. The asynchronous start/stop race and global cross-type UI-window eviction now have focused source and Room tests. Repeat a >1-minute device session and rapid start/stop/restart on SM-A075F to determine whether the reported UI clearing remains and verify actual service/session lifecycle transitions.
 
 See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md), [GNSS signal quality and anomaly detection](research/GNSS_SIGNAL_QUALITY_AND_ANOMALY_DETECTION.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 

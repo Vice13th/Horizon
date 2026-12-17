@@ -6,6 +6,7 @@ import horizon.observatory.acquisition.gnss.reconcileGnssPipelineWithPersistedRo
 import horizon.observatory.acquisition.sensor.SensorObservationSource
 import horizon.observatory.acquisition.sensor.reconcileSensorPipelineWithPersistedRows
 import horizon.observatory.domain.model.RawObservationView
+import horizon.observatory.domain.model.TimestampDomain
 import horizon.observatory.domain.model.auditOrderedObservationPages
 import horizon.observatory.storage.queue.ObservationPersistenceQueue
 import horizon.observatory.storage.repository.SessionRepository
@@ -94,7 +95,8 @@ internal class SessionIntegrityFinalizer(
                             sequenceNumber = it.sequenceNumber,
                             sourceMonotonicTimestampNs = it.monotonicTimestampNs,
                             ingestionMonotonicTimestampNs = it.ingestionMonotonicTimestampNs,
-                            provider = it.provider
+                            provider = it.provider,
+                            timestampDomain = TimestampDomain.fromStoredValue(it.timestampDomain)
                         )
                     }
                 }

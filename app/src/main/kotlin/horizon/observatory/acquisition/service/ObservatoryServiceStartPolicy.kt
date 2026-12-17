@@ -12,6 +12,21 @@ internal object ObservatoryServiceStartPolicy {
         IGNORE
     }
 
+    enum class PostStartAction {
+        CONTINUE,
+        STOP_SESSION,
+        STOP_SERVICE
+    }
+
+    fun postStartAction(stopRequested: Boolean, sessionActive: Boolean): PostStartAction = when {
+        !stopRequested -> PostStartAction.CONTINUE
+        sessionActive -> PostStartAction.STOP_SESSION
+        else -> PostStartAction.STOP_SERVICE
+    }
+
+    fun shouldRestartAfterStop(shutdownCompleted: Boolean, restartRequested: Boolean): Boolean =
+        shutdownCompleted && restartRequested
+
     fun decide(
         action: String?,
         recoveryOnlyPending: Boolean,

@@ -164,7 +164,7 @@ fun FusionLabScreen(
                     maxLines = 3
                 )
                 Text(
-                    "STATE: $stateText  |  INPUT: $analysisWindowCount / 512 observations",
+                    "STATE: $stateText  |  INPUT: $analysisWindowCount rows (max 512 per type)",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     minLines = 1,

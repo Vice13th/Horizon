@@ -83,7 +83,8 @@ object ReportExporter {
         appendLine()
         appendLine("- Generated (UTC): ${iso(i.generatedAtUtcMs)}")
         appendLine("- Session: ${i.session?.sessionId ?: "NONE"} (${i.session?.lifecycleState ?: "NO SESSION"})")
-        appendLine("- Analysis input scope: ${i.analysisScope} (${i.observations.size} input observations of ${i.sessionObservationCount?.toString() ?: "unknown"} persisted session observations; window limit ${i.inputWindowLimit?.toString() ?: "unspecified"})")
+        val windowLimitLabel = if (i.analysisScope.contains("PER_TYPE")) "per-type window limit" else "window limit"
+        appendLine("- Analysis input scope: ${i.analysisScope} (${i.observations.size} input observations of ${i.sessionObservationCount?.toString() ?: "unknown"} persisted session observations; $windowLimitLabel ${i.inputWindowLimit?.toString() ?: "unspecified"})")
         appendLine(
             if (section == ReportSection.PREDICTED) "- Evidence class: DERIVED_PREDICTED. Never mixed with observed evidence."
             else if (section == ReportSection.INTEGRITY) "- Evidence class: DERIVED-FROM-OBSERVED diagnostics (indicators, not verdicts)."

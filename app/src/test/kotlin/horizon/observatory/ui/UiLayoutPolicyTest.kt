@@ -32,6 +32,15 @@ class UiLayoutPolicyTest {
     }
 
     @Test
+    fun sessionControlsAvoidThreeInlineActionsWhenWidthOrFontScaleIsTight() {
+        assertEquals(false, sessionControlsUseInlineActions(widthDp = 393f, fontScale = 1f))
+        assertEquals(false, sessionControlsUseInlineActions(widthDp = 440f, fontScale = 1.4f))
+        assertEquals(true, sessionControlsUseInlineActions(widthDp = 440f, fontScale = 1f))
+        assertEquals(false, sessionControlsUseInlineActions(widthDp = 440f, fontScale = 0f))
+        assertEquals(false, sessionControlsUseInlineActions(widthDp = Float.NaN, fontScale = 1f))
+    }
+
+    @Test
     fun deviceIdentity_usesRuntimeValuesBeforeFirstSession() {
         assertEquals(
             DeviceIdentityDisplay("samsung", "SM-A075F", "16", 36),

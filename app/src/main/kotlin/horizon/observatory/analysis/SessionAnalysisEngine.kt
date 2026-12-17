@@ -4,6 +4,7 @@ import horizon.observatory.analysis.gnss.GnssCorrelationEngine
 import horizon.observatory.analysis.gnss.GpsRawObservationAdapter
 import horizon.observatory.analysis.gnss.GpsPseudorangeSummary
 import horizon.observatory.domain.gnss.GnssDomainSnapshot
+import horizon.observatory.domain.model.TimestampDomain
 import horizon.observatory.storage.entity.ObservationEntity
 import org.json.JSONObject
 import kotlin.math.abs
@@ -145,7 +146,7 @@ class SessionAnalysisEngine : SessionAnalysisEnginePort {
     }
 
     private fun countSourceTimestampRegressions(observations: List<ObservationEntity>): Int =
-        countTimestampRegressions(observations) { it.monotonicTimestampNs }
+        countDomainAwareSourceTimestampRegressions(observations)
 
     private fun countIngestionTimestampRegressions(observations: List<ObservationEntity>): Int =
         countTimestampRegressions(observations) { it.ingestionMonotonicTimestampNs }
@@ -160,6 +161,22 @@ class SessionAnalysisEngine : SessionAnalysisEnginePort {
             val current = timestamp(item) ?: return@forEach
             if (previous != null && current < previous!!) regressions++
             previous = current
+        }
+        return regressions
+    }
+
+    private fun countDomainAwareSourceTimestampRegressions(
+        observations: List<ObservationEntity>
+    ): Int {
+        val previousByDomain = mutableMapOf<TimestampDomain, Long>()
+        var regressions = 0
+        observations.sortedBy { it.sequenceNumber }.forEach { item ->
+            val current = item.monotonicTimestampNs ?: return@forEach
+            val domain = TimestampDomain.fromStoredValue(item.timestampDomain)
+            if (domain == TimestampDomain.UNKNOWN) return@forEach
+            val previous = previousByDomain[domain]
+            if (previous != null && current < previous) regressions++
+            previousByDomain[domain] = current
         }
         return regressions
     }

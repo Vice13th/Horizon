@@ -31,6 +31,10 @@ interface SessionRepository {
     suspend fun getObservationsSnapshot(sessionId: String): List<ObservationEntity>
     suspend fun getObservationPage(sessionId: String, afterSequence: Long, limit: Int): List<ObservationEntity>
     suspend fun getRecentObservationsSnapshot(sessionId: String, limit: Int): List<ObservationEntity>
+    suspend fun getRecentPanelObservationsSnapshot(
+        sessionId: String,
+        perTypeLimit: Int
+    ): List<ObservationEntity> = getRecentObservationsSnapshot(sessionId, perTypeLimit)
     suspend fun getRecentObservationWindowSnapshot(sessionId: String, limit: Int): ObservationWindowSnapshot =
         ObservationWindowSnapshot(getRecentObservationsSnapshot(sessionId, limit), emptyList())
     suspend fun countObservations(sessionId: String): Int

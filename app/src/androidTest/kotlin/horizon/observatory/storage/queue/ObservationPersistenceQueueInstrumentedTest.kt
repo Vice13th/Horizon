@@ -52,6 +52,20 @@ class ObservationPersistenceQueueInstrumentedTest {
     }
 
     @Test
+    fun drain_processesMoreThanOneBoundedPageInSequenceOrder() = runBlocking {
+        val sessionId = createSession()
+        val queue = RoomObservationPersistenceQueue(db)
+        (1L..130L).forEach { queue.enqueue(sessionId, observation(it)) }
+
+        assertEquals(130, queue.drain(sessionId))
+        assertEquals(0, queue.pendingCount(sessionId))
+        assertEquals(
+            (1L..130L).toList(),
+            db.observationDao().getObservationsSnapshot(sessionId).map { it.sequenceNumber }
+        )
+    }
+
+    @Test
     fun enqueue_rejects_duplicate_pending_sequence_without_overwriting_original() = runBlocking {
         val sessionId = createSession()
         val queue = RoomObservationPersistenceQueue(db)
@@ -68,7 +82,7 @@ class ObservationPersistenceQueueInstrumentedTest {
         assertEquals(1, queue.pendingCount(sessionId))
         assertEquals(
             """{"value":"original"}""",
-            db.pendingObservationDao().peek(sessionId)?.rawPayloadJson
+            db.pendingObservationDao().peekBatch(sessionId, 1).single().rawPayloadJson
         )
     }
 
@@ -77,6 +91,7 @@ class ObservationPersistenceQueueInstrumentedTest {
         val sessionId = createSession()
         val queue = RoomObservationPersistenceQueue(db)
         queue.enqueue(sessionId, observation(11))
+        queue.enqueue(sessionId, observation(12))
 
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_pending_delete BEFORE DELETE ON pending_observations " +
@@ -91,13 +106,13 @@ class ObservationPersistenceQueueInstrumentedTest {
         }
 
         assertTrue("injected delete failure must abort drain", failed)
-        assertEquals("transaction rollback must retain pending row", 1, queue.pendingCount(sessionId))
+        assertEquals("transaction rollback must retain pending rows", 2, queue.pendingCount(sessionId))
         assertEquals("transaction rollback must undo evidence insert", 0, db.observationDao().countForSession(sessionId))
 
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_pending_delete")
-        assertEquals(1, queue.drain(sessionId))
+        assertEquals(2, queue.drain(sessionId))
         assertEquals(0, queue.pendingCount(sessionId))
-        assertEquals(1, db.observationDao().countForSession(sessionId))
+        assertEquals(2, db.observationDao().countForSession(sessionId))
     }
 
     @Test

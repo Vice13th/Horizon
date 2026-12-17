@@ -130,7 +130,7 @@ For both sessions:
 - Observation counts matched exactly, with contiguous sequence ranges `1..84,970` and `1..145,550`.
 - The source Room database size and SHA-256 were unchanged.
 
-For the larger session, the persisted evidence audit also reported non-decreasing ingestion timestamps and 69,078 source-timestamp regressions. These are different time axes: source event-time regressions do not imply that persisted sequence order or ingestion-time order regressed.
+For the larger session, the persisted evidence audit also reported non-decreasing ingestion timestamps and 69,078 source-timestamp regressions under the then-current global previous-value comparison. These are different time axes: source event-time regressions do not imply that persisted sequence order or ingestion-time order regressed. The historical count predates domain-partitioned comparisons and must not be compared directly with current audit results.
 
 ## 8. Acquisition completeness is a separate contract
 
@@ -174,7 +174,7 @@ The 2026-12-06 public alpha.2 candidate reran all four JVM suites: 756 tests, 0 
 
 A fresh 82-second foreground session on Samsung SM-A075F / Android 17 exported 5,289 persisted observations. The device archive passed ZIP CRC, all 13 member hashes, SQLite integrity/foreign-key checks, and manifest-to-database count/sequence reconciliation. Its GNSS callback-to-persistence totals were exact for raw measurement, clock, status, and navigation-message rows. This demonstrates that one completed session's persisted archive can be verified; it does not amend the two-session semantic parity measurements above or demonstrate general acquisition completeness.
 
-That live capture also records 12,936 channel-full rejections among 16,378 attempted sensor rows, and 1,763 global source-timestamp regressions while ingestion timestamps remained nondecreasing. See [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) for per-type counts, interpretation, hashes and privacy limits. The raw location-bearing ZIP is not in this repository.
+That live capture also records 12,936 channel-full rejections among 16,378 attempted sensor rows, and 1,763 source-timestamp regressions from the legacy global comparison while ingestion timestamps remained nondecreasing. See [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) for per-type counts, interpretation, hashes and privacy limits. The raw location-bearing ZIP is not in this repository.
 
 ## 10. Scientific interpretation and non-claims
 

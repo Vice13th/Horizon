@@ -67,6 +67,20 @@ data class SessionAnalysisResult(
     val fusionEnabled: Boolean
 )
 
+internal object SessionObservationRowsPolicy {
+    fun resolve(
+        sessionId: String,
+        persistedRows: List<ObservationEntity>,
+        previousSnapshot: SessionObservationSnapshot?
+    ): List<ObservationEntity> {
+        if (persistedRows.isNotEmpty()) return persistedRows
+        return previousSnapshot
+            ?.takeIf { it.version.sessionId == sessionId && it.observations.isNotEmpty() }
+            ?.observations
+            ?: persistedRows
+    }
+}
+
 enum class SessionAnalysisExecutionState {
     IDLE,
     QUEUED,

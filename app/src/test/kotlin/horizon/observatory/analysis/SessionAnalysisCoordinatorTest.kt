@@ -86,6 +86,23 @@ class SessionAnalysisCoordinatorTest {
     }
 
     @Test
+    fun emptyRefreshRetainsCommittedRowsOnlyForTheSameSession() {
+        val coordinator = SessionAnalysisCoordinator(SessionAnalysisEngine(), RecordingFusionPort()) { 1L }
+        val previous = coordinator.createSnapshot("session-a", "RECORDING", listOf(row(sequence = 1)))
+
+        assertSame(
+            previous.observations,
+            SessionObservationRowsPolicy.resolve("session-a", emptyList(), previous)
+        )
+        assertTrue(SessionObservationRowsPolicy.resolve("session-b", emptyList(), previous).isEmpty())
+        assertEquals(
+            listOf(2L),
+            SessionObservationRowsPolicy.resolve("session-a", listOf(row(sequence = 2)), previous)
+                .map { it.sequenceNumber }
+        )
+    }
+
+    @Test
     fun snapshotListCannotBeMutatedThroughMutableListCast() {
         val coordinator = SessionAnalysisCoordinator(SessionAnalysisEngine(), RecordingFusionPort()) { 1L }
         val snapshot = coordinator.createSnapshot("session-a", "RECORDING", listOf(row(sequence = 1)))

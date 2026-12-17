@@ -106,6 +106,7 @@ import horizon.observatory.acquisition.radio.RadioScanUiState
 import horizon.observatory.acquisition.radio.RadioScanPermissionPolicy
 import horizon.observatory.analysis.AnalysisSnapshot
 import horizon.observatory.analysis.SessionAnalysisDisplayPolicy
+import horizon.observatory.analysis.SessionObservationRowsPolicy
 import horizon.observatory.analysis.SessionAnalysisExecutionState
 import horizon.observatory.analysis.SessionAnalysisExecutionStatePolicy
 import horizon.observatory.analysis.SessionObservationSnapshot
@@ -144,6 +145,7 @@ import horizon.observatory.live.SkyOrientationMode
 import horizon.observatory.live.SkyProjection
 import horizon.observatory.domain.model.IntegrityAudit
 import horizon.observatory.domain.model.RawObservationView
+import horizon.observatory.domain.model.TimestampDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -159,7 +161,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val RECENT_OBSERVATION_WINDOW_LIMIT = PanelScopePolicy.OBSERVATION_WINDOW_LIMIT
+private const val RECENT_OBSERVATION_PER_TYPE_LIMIT = PanelScopePolicy.OBSERVATION_WINDOW_LIMIT
 private const val LIVE_UI_REFRESH_PERIOD_MS = 500L
 private const val ABOUT_SECTION = 13
 private const val GUIDE_SECTION = 14
@@ -212,6 +214,7 @@ class MainActivity : ComponentActivity() {
         var message by rememberSaveable { mutableStateOf("Ready") }
         var sessionManagementMessage by rememberSaveable { mutableStateOf<String?>(null) }
         val continuitySnapshot by horizon.observatory.resilience.ContinuityStatusHub.state.collectAsStateWithLifecycle()
+        var sessionStartRequestPending by rememberSaveable { mutableStateOf(false) }
         val navigationOverlayEnabled = continuitySnapshot.overlayVisible
         var automaticAssistanceRefreshEnabled by rememberSaveable { mutableStateOf(false) }
         var assistanceRequestStatus by rememberSaveable { mutableStateOf("Loading persisted PSDS request state...") }
@@ -249,6 +252,19 @@ class MainActivity : ComponentActivity() {
             } ?: 0
         }
         val latest = sessions.firstOrNull()
+        LaunchedEffect(latest?.sessionId, latest?.lifecycleState, continuitySnapshot.status) {
+            val sessionActive = latest?.lifecycleState == "RECORDING" || latest?.lifecycleState == "STOPPING"
+            if (sessionActive || continuitySnapshot.status in setOf(
+                    horizon.observatory.resilience.ContinuityServiceStatus.STOPPED,
+                    horizon.observatory.resilience.ContinuityServiceStatus.FAILED
+                )
+            ) {
+                sessionStartRequestPending = false
+            }
+        }
+        val serviceStarting = sessionStartRequestPending ||
+            continuitySnapshot.status == horizon.observatory.resilience.ContinuityServiceStatus.STARTING
+        val serviceStopping = continuitySnapshot.status == horizon.observatory.resilience.ContinuityServiceStatus.STOPPING
         // Live UI is triggered by the post-persistence observation bus. Room remains the
         // authoritative store; this avoids making Room invalidation the sole real-time transport.
         // UI snapshots are coalesced to 2 Hz; acquisition and durable persistence remain full-rate.
@@ -304,14 +320,25 @@ class MainActivity : ComponentActivity() {
                 }.distinctUntilChanged().collectCoalescedRefreshRequests {
                     // Keep every on-screen analysis bounded, including completed/crash-closed sessions.
                     // Full-history reports use a separately bounded, versioned export snapshot.
-                    val rows = container.sessionRepository.getRecentObservationsSnapshot(
+                    val rows = container.sessionRepository.getRecentPanelObservationsSnapshot(
                         session.sessionId,
-                        LIVE_OBSERVATION_WINDOW
+                        LIVE_OBSERVATION_PER_TYPE_LIMIT
                     )
+                    val retainedRows = SessionObservationRowsPolicy.resolve(
+                        sessionId = session.sessionId,
+                        persistedRows = rows,
+                        previousSnapshot = observationSnapshot
+                    )
+                    if (rows.isEmpty() && retainedRows.isNotEmpty()) {
+                        android.util.Log.w(
+                            "HorizonSessionUI",
+                            "Empty observation refresh for existing session=${session.sessionId}; retaining ${retainedRows.size} committed rows"
+                        )
+                    }
                     observationSnapshot = container.sessionAnalysisCoordinator.createSnapshot(
                         sessionId = session.sessionId,
                         lifecycleState = session.lifecycleState,
-                        observations = rows
+                        observations = retainedRows
                     )
                 }
             }
@@ -710,7 +737,7 @@ class MainActivity : ComponentActivity() {
                 uiScope.launch {
                     runCatching {
                         val window = withContext(Dispatchers.IO) {
-                            container.sessionRepository.getRecentObservationsSnapshot(sessionId, LIVE_OBSERVATION_WINDOW)
+                            container.sessionRepository.getRecentPanelObservationsSnapshot(sessionId, LIVE_OBSERVATION_PER_TYPE_LIMIT)
                         }
                         val result = container.exportEngine.exportSession(sessionId)
                         window to result
@@ -719,7 +746,7 @@ class MainActivity : ComponentActivity() {
                         when (result) {
                             is horizon.observatory.export.ExportEngine.ExportResult.Success -> {
                                 exportPath = result.zipFile.absolutePath
-                                exportStatus = "Session package ready: ${result.observationCount} persisted observations. Diagnostics below describe the latest ${window.size}-row UI window only."
+                                exportStatus = "Session package ready: ${result.observationCount} persisted observations. Diagnostics below use the newest ${LIVE_OBSERVATION_PER_TYPE_LIMIT} rows per observation type (${window.size} rows total), not full-session analysis."
                                 message = "Selected session package ready; choose a folder to save it."
                             }
                             is horizon.observatory.export.ExportEngine.ExportResult.Failed -> {
@@ -752,7 +779,7 @@ class MainActivity : ComponentActivity() {
                         val session = container.sessionRepository.getSession(sessionId)
                             ?: error("Selected session no longer exists.")
                         val rows = withContext(Dispatchers.IO) {
-                            container.sessionRepository.getRecentObservationsSnapshot(sessionId, LIVE_OBSERVATION_WINDOW)
+                            container.sessionRepository.getRecentPanelObservationsSnapshot(sessionId, LIVE_OBSERVATION_PER_TYPE_LIMIT)
                         }
                         val totalRows = withContext(Dispatchers.IO) {
                             container.sessionRepository.countObservations(sessionId)
@@ -788,8 +815,8 @@ class MainActivity : ComponentActivity() {
                                 inputObservationCount = rows.size,
                                 snapshot = fusion,
                                 sessionObservationCount = totalRows,
-                                analysisScope = if (rows.size == totalRows) "FULL_SESSION" else "LATEST_BOUNDED_WINDOW",
-                                inputWindowLimit = LIVE_OBSERVATION_WINDOW,
+                                analysisScope = if (rows.size == totalRows) "FULL_SESSION" else "LATEST_PER_TYPE_WINDOW",
+                                inputWindowLimit = LIVE_OBSERVATION_PER_TYPE_LIMIT,
                                 firstSequenceNumber = snapshot.version.firstSequenceNumber,
                                 lastSequenceNumber = snapshot.version.lastSequenceNumber
                             )
@@ -800,7 +827,7 @@ class MainActivity : ComponentActivity() {
                         Triple(outputPath, rows.size, totalRows)
                     }.onSuccess { (path, inputCount, totalCount) ->
                         exportPath = path
-                        val scope = if (inputCount == totalCount) "FULL_SESSION" else "LATEST_BOUNDED_WINDOW"
+                        val scope = if (inputCount == totalCount) "FULL_SESSION" else "LATEST_PER_TYPE_WINDOW"
                         exportStatus = "Fusion package verified: $inputCount of $totalCount session observations analyzed ($scope). Raw observations and radio identifiers are omitted."
                         message = "Selected-session Fusion Package ready; choose a folder to save it."
                     }.onFailure { failure ->
@@ -846,6 +873,8 @@ class MainActivity : ComponentActivity() {
         val sessionControlsContent: @Composable () -> Unit = {
             SessionControls(
                 session = currentSession,
+                serviceStarting = serviceStarting,
+                serviceStopping = serviceStopping,
                 onPermissions = { navigateToSection(PERMISSIONS_SECTION); message = "Review the feature-specific permission matrix before granting access." },
                 onStart = {
                     if (!hasFineLocationPermission()) {
@@ -854,6 +883,7 @@ class MainActivity : ComponentActivity() {
                         val intent = Intent(this@MainActivity, ObservatoryService::class.java)
                             .setAction(ObservatoryService.ACTION_START)
                         ContextCompat.startForegroundService(this@MainActivity, intent)
+                        sessionStartRequestPending = true
                         val nowUtcMs = System.currentTimeMillis()
                         val activeSessionId = currentSession?.sessionId
                         if (horizon.observatory.acquisition.gnss.AssistedDataRequestPolicy.mayAutoRequest(
@@ -875,14 +905,14 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onStop = {
-                    if (currentSession?.lifecycleState == "RECORDING" ||
-                        currentSession?.lifecycleState == "STOPPING"
-                    ) {
+                    if (currentSession?.lifecycleState == "RECORDING" || serviceStarting) {
                         startService(
                             Intent(this@MainActivity, ObservatoryService::class.java)
                                 .setAction(ObservatoryService.ACTION_STOP)
                         )
                         message = "Observation stop requested."
+                    } else if (serviceStopping) {
+                        message = "Observation stop is already in progress."
                     } else message = "No active observation session."
                 }
             )
@@ -1047,16 +1077,16 @@ class MainActivity : ComponentActivity() {
                                     // The separate session ZIP remains the full, paged archive for the complete recording.
                                     val reportObs = if (reportSession != null) {
                                         withContext(Dispatchers.IO) {
-                                            container.sessionRepository.getRecentObservationsSnapshot(
+                                            container.sessionRepository.getRecentPanelObservationsSnapshot(
                                                 reportSession.sessionId,
-                                                LIVE_OBSERVATION_WINDOW
+                                                LIVE_OBSERVATION_PER_TYPE_LIMIT
                                             )
                                         }
-                                    } else observations.takeLast(LIVE_OBSERVATION_WINDOW)
+                                    } else observations.takeLast(LIVE_OBSERVATION_PER_TYPE_LIMIT)
                                     val reportScope = when {
-                                        reportSession == null -> "CURRENT_BOUNDED_WINDOW"
+                                        reportSession == null -> "CURRENT_PER_TYPE_WINDOW"
                                         reportObs.size == reportObservationCount -> "FULL_SESSION"
-                                        else -> "LATEST_BOUNDED_WINDOW"
+                                        else -> "LATEST_PER_TYPE_WINDOW"
                                     }
                                     val reportSnapshot = reportSession?.let { session ->
                                         container.sessionAnalysisCoordinator.createSnapshot(
@@ -1126,7 +1156,7 @@ class MainActivity : ComponentActivity() {
                                         integrity = integrity,
                                         sessionObservationCount = reportSession?.let { reportObservationCount },
                                         analysisScope = reportScope,
-                                        inputWindowLimit = LIVE_OBSERVATION_WINDOW
+                                        inputWindowLimit = LIVE_OBSERVATION_PER_TYPE_LIMIT
                                     )
                                     withContext(Dispatchers.IO) {
                                         val dir = java.io.File(getExternalFilesDir(null) ?: filesDir, "reports").apply { mkdirs() }
@@ -1409,7 +1439,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val DEFAULT_COPY_BUFFER = 64 * 1024
-        private const val LIVE_OBSERVATION_WINDOW = RECENT_OBSERVATION_WINDOW_LIMIT
+        private const val LIVE_OBSERVATION_PER_TYPE_LIMIT = RECENT_OBSERVATION_PER_TYPE_LIMIT
         }
 
     private fun hasLocationPermission() =
@@ -1551,21 +1581,31 @@ private fun NavigationGlyph(index: Int) {
 @Composable
 private fun SessionControls(
     session: SessionEntity?,
+    serviceStarting: Boolean,
+    serviceStopping: Boolean,
     onPermissions: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit
 ) {
-    val active = session?.lifecycleState == "RECORDING" || session?.lifecycleState == "STOPPING"
-    val canCreateSession = session == null ||
+    val active = session?.lifecycleState == "RECORDING" ||
+        session?.lifecycleState == "STOPPING" ||
+        serviceStarting ||
+        serviceStopping
+    val canCreateSession = !active && (session == null ||
         session.lifecycleState == "COMPLETED" ||
-        session.lifecycleState == "CRASH_CLOSED"
+        session.lifecycleState == "CRASH_CLOSED")
+    val stateLabel = when {
+        serviceStopping && session?.lifecycleState != "STOPPING" -> "STOPPING"
+        serviceStarting && session?.lifecycleState != "RECORDING" -> "STARTING"
+        else -> session?.lifecycleState ?: "NO SESSION"
+    }
     Card3D(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fontScale = LocalDensity.current.fontScale
-            val inlineActions = maxWidth >= 320.dp && fontScale < 1.35f
+            val inlineActions = sessionControlsUseInlineActions(maxWidth.value, fontScale)
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1574,7 +1614,7 @@ private fun SessionControls(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("SESSION CONTROL", style = MaterialTheme.typography.labelSmall)
-                        Text(session?.lifecycleState ?: "NO SESSION", fontWeight = FontWeight.Bold)
+                        Text(stateLabel, fontWeight = FontWeight.Bold)
                     }
                     Text(
                         if (active) "ACTIVE" else "IDLE",
@@ -1644,7 +1684,7 @@ private fun SessionControls(
                     when {
                         canCreateSession -> "Creates a saved session and starts acquisition through the existing recording service."
                         active -> "Stop the active session before creating another."
-                        else -> "Session lifecycle is ${session.lifecycleState}; wait for it to close before creating another."
+                        else -> "Session lifecycle is ${session?.lifecycleState ?: "UNKNOWN"}; wait for it to close before creating another."
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = HorizonColors.muted
@@ -1804,7 +1844,7 @@ private fun AboutScreen() {
             StableInfoCard("PROCESS LIFECYCLE & ENDURANCE", collapsedHeight = 230) {
                 Text("Recording uses a user-started location foreground service. A foreground service reduces background restrictions but does not make the process immune to force-stop, reboot, OEM policy, thermal/resource pressure or operating-system process death. Android Doze can suspend Wi-Fi scans even while the app has a foreground service.")
                 Text("The recording service uses non-sticky restart semantics. On the next app launch, unfinished READY, RECORDING or STOPPING sessions are reconciled as CRASH_CLOSED and remain selectable for export. Observations not persisted before process death cannot be reconstructed.")
-                Text("Fusion analysis consumes a bounded 512-observation snapshot. Live UI refresh is coalesced to at most 2 Hz, and large outlier/finding lists are capped in the on-screen view; these UI limits do not truncate the underlying acquisition or session archive.")
+                Text("Fusion analysis consumes a bounded snapshot of up to 512 rows per observed type. Live UI refresh is coalesced to at most 2 Hz, and large outlier/finding lists are capped in the on-screen view; these UI limits do not truncate the underlying acquisition or session archive.")
                 Text("A process closure is not, by itself, proof of an application exception. A device logcat/bug report is required to distinguish a fatal crash, ANR, force-stop, system reclaim or OEM power policy.")
             }
         }
@@ -1837,7 +1877,7 @@ private fun GuideScreen() {
                 Text("1. Open Permissions & Battery and grant only the access needed for the features you intend to use.")
                 Text("2. Start a recording session from the session controls. Keep the foreground notification visible while recording.")
                 Text("3. Use Overview for a concise status view and GNSS for receiver, satellite and raw-measurement evidence.")
-                Text("4. Open Fusion and explicitly enable the Fusion Engine. The last committed result remains visible while a newer bounded window is analyzed.")
+                Text("4. Open Fusion and explicitly enable the Fusion Engine. The last committed result remains visible while a newer per-type bounded window is analyzed.")
                 Text("5. Request Wi-Fi/BLE scans only when needed. Each adapter reports its own permission, request and result state.")
                 Text("6. PSDS is optional. A provider request is an attempt, not a delivery confirmation.")
                 Text("7. Stop the session, select it in Sessions, then choose Export Selected Session or Export Fusion Package.")
@@ -2242,7 +2282,7 @@ private fun WindowScopeNotice(windowCount: Int, detail: String) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("ANALYSIS SCOPE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Newest $windowCount observations (maximum $RECENT_OBSERVATION_WINDOW_LIMIT). Counts, averages and diagnostics are window-local, not full-session totals. $detail",
+                "Newest $windowCount observations across types (maximum $RECENT_OBSERVATION_PER_TYPE_LIMIT per type). Counts, averages and diagnostics are window-local, not full-session totals. $detail",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -2268,7 +2308,7 @@ private fun MetricGrid(a: AnalysisSnapshot) {
             ) {
                 Text("OBSERVATION MATRIX · RECENT WINDOW", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Newest ${a.observationCount} observations (limit $RECENT_OBSERVATION_WINDOW_LIMIT). Counts below describe this window, not lifetime session totals.",
+                    "Newest ${a.observationCount} observations across types (limit $RECENT_OBSERVATION_PER_TYPE_LIMIT per type). Counts below describe this window, not lifetime session totals.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 metrics.chunked(columns).forEach { rowMetrics ->
@@ -2389,7 +2429,7 @@ private fun SignalSummary(a: AnalysisSnapshot) {
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("DERIVED ANALYSIS · RECENT WINDOW", style = MaterialTheme.typography.titleMedium)
-            Text("Scope: newest ${a.observationCount} observations (limit $RECENT_OBSERVATION_WINDOW_LIMIT); not a full-session aggregate.", style = MaterialTheme.typography.bodySmall)
+            Text("Scope: newest ${a.observationCount} observations across types (limit $RECENT_OBSERVATION_PER_TYPE_LIMIT per type); not a full-session aggregate.", style = MaterialTheme.typography.bodySmall)
             Text("Average C/N0: ${a.averageCn0DbHz?.let { String.format(Locale.ROOT, "%.2f dB-Hz", it) } ?: "UNAVAILABLE"}")
             Text("Average LTE/NR RSRP: ${a.averageRsrpDbm?.let { String.format(Locale.ROOT, "%.2f dBm", it) } ?: "UNAVAILABLE"}")
             Text("Average visible satellites: ${a.averageVisibleSatellites?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "UNAVAILABLE"}")
@@ -3106,7 +3146,7 @@ private fun CnoElevationPlot(domain: GnssDomainSnapshot, windowCount: Int) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("C/N0 VS ELEVATION", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Observed correlated C/N0/elevation pairs n=${points.size}/${PanelScopePolicy.CNO_ELEVATION_PLOT_POINT_LIMIT}; source window=${windowCount}/${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT}; elapsed duration varies.",
+                "Observed correlated C/N0/elevation pairs n=${points.size}/${PanelScopePolicy.CNO_ELEVATION_PLOT_POINT_LIMIT}; source rows=$windowCount, max ${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} per type; elapsed duration varies.",
                 style = MaterialTheme.typography.labelSmall
             )
             Box(Modifier.fillMaxWidth().height(210.dp).background(HorizonColors.canvas)) {
@@ -3160,7 +3200,7 @@ private fun ConstellationSummaryPanel(domain: GnssDomainSnapshot, windowCount: I
     Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("CONSTELLATION SUMMARY · WINDOW AGGREGATES", style = MaterialTheme.typography.titleMedium)
-            Text("Means below summarize correlated evidence across " + windowCount + "/" + PanelScopePolicy.OBSERVATION_WINDOW_LIMIT + " newest observations. They are not the latest satellite values shown in the evidence matrix; elapsed duration varies.", style = MaterialTheme.typography.bodySmall)
+            Text("Means below summarize correlated evidence across $windowCount newest rows (maximum ${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} per observation type). They are not the latest satellite values shown in the evidence matrix; elapsed duration varies.", style = MaterialTheme.typography.bodySmall)
             if (domain.constellationSummaries.isEmpty()) {
                 Text("NO CORRELATED CONSTELLATION DATA", style = MaterialTheme.typography.bodySmall)
             } else {
@@ -3199,7 +3239,7 @@ private fun SatelliteEvidenceMatrix(points: List<SatelliteEvidence>, isLive: Boo
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "${points.size} latest-per-satellite records; source window=${windowCount}/${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} observations. C/N0/elevation/azimuth are latest evidence, not averages; elapsed duration varies.",
+                "${points.size} latest-per-satellite records; source rows=$windowCount, maximum ${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} per type. C/N0/elevation/azimuth are latest evidence, not averages; elapsed duration varies.",
                 style = MaterialTheme.typography.bodySmall
             )
             Text("SATELLITE / C/N0 / FIX USE", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
@@ -3735,7 +3775,8 @@ private fun ExportScreen(
                     sequenceNumber = row.sequenceNumber,
                     sourceMonotonicTimestampNs = row.monotonicTimestampNs,
                     ingestionMonotonicTimestampNs = row.ingestionMonotonicTimestampNs,
-                    provider = row.provider
+                    provider = row.provider,
+                    timestampDomain = TimestampDomain.fromStoredValue(row.timestampDomain)
                 )
             }
         )

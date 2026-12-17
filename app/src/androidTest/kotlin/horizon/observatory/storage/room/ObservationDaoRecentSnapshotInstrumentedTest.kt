@@ -107,6 +107,22 @@ class ObservationDaoRecentSnapshotInstrumentedTest {
     }
 
     @Test
+    fun repository_recentPanelSnapshot_keepsRareTypesOutsideTheGlobalRecentWindow() = runBlocking {
+        val dao = db.observationDao()
+        val sessionId = "panel-window-session"
+        insertSession(sessionId)
+        insertObservation(dao, sessionId, 1L, "GNSS_STATUS", null)
+        (2L..601L).forEach { insertObservation(dao, sessionId, it, "SENSOR", null) }
+        insertObservation(dao, sessionId, 602L, "GNSS_STATUS", null)
+
+        val rows = horizon.observatory.storage.repository.SessionRepositoryImpl(db.sessionDao(), dao)
+            .getRecentPanelObservationsSnapshot(sessionId, perTypeLimit = 2)
+
+        assertEquals(listOf(1L, 600L, 601L, 602L), rows.map { it.sequenceNumber })
+        assertEquals(listOf("GNSS_STATUS", "SENSOR", "SENSOR", "GNSS_STATUS"), rows.map { it.type })
+    }
+
+    @Test
     fun repository_recentWindowSnapshot_returns_only_in_range_same_session_clock_context() = runBlocking {
         val dao = db.observationDao()
         val sessionId = "clock-context-session"

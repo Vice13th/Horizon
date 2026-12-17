@@ -1,6 +1,7 @@
 package horizon.observatory.analysis
 
 import horizon.observatory.storage.entity.ObservationEntity
+import horizon.observatory.domain.model.TimestampDomain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,12 +93,14 @@ class SessionAnalysisEngineTest {
             row(1, "GNSS_STATUS", payload = "{}").copy(
                 timestampUtcMs = 1_000,
                 monotonicTimestampNs = 200,
-                ingestionMonotonicTimestampNs = 100
+                ingestionMonotonicTimestampNs = 100,
+                timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS.name
             ),
             row(2, "GNSS_RAW_MEASUREMENT", payload = "{}").copy(
                 timestampUtcMs = 2_000,
                 monotonicTimestampNs = 100,
-                ingestionMonotonicTimestampNs = 200
+                ingestionMonotonicTimestampNs = 200,
+                timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS.name
             )
         )
 
@@ -107,6 +110,27 @@ class SessionAnalysisEngineTest {
         assertEquals(1, analysis.sourceTimestampRegressions)
         assertEquals(0, analysis.ingestionTimestampRegressions)
         assertEquals(listOf(1L, 2L), engine.timeline(rows).map { it.sequence })
+    }
+
+    @Test
+    fun sourceClockRegressionsIgnoreIncomparableAndUnknownTimestampDomains() {
+        val rows = listOf(
+            row(1, "GNSS_STATUS", payload = "{}").copy(
+                monotonicTimestampNs = 300,
+                timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS.name
+            ),
+            row(2, "GNSS_RAW_MEASUREMENT", payload = "{}").copy(
+                monotonicTimestampNs = 100,
+                timestampDomain = TimestampDomain.SOURCE_TIMESTAMP.name
+            ),
+            row(3, "GNSS_STATUS", payload = "{}").copy(
+                monotonicTimestampNs = 200,
+                timestampDomain = TimestampDomain.ANDROID_ELAPSED_REALTIME_NANOS.name
+            ),
+            row(4, "GNSS_STATUS", payload = "{}").copy(monotonicTimestampNs = 50)
+        )
+
+        assertEquals(1, SessionAnalysisEngine().analyze(rows).sourceTimestampRegressions)
     }
 
     @Test

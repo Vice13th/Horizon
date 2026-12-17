@@ -26,6 +26,7 @@ import horizon.observatory.analysis.integrity.IntegrityAssessment
 import horizon.observatory.analysis.integrity.IntegrityReport
 import horizon.observatory.analysis.fusion.FusionSnapshotTelemetry
 import horizon.observatory.domain.gnss.SatelliteEvidenceFreshness
+import horizon.observatory.live.SkyDomeStyle
 import horizon.observatory.storage.entity.SessionEntity
 import org.json.JSONObject
 import java.util.Locale
@@ -123,7 +124,7 @@ fun GnssHealthScreen(
                             statusMonotonicTimestampNs = satellite.statusMonotonicTimestampNs,
                             nowMonotonicTimestampNs = freshnessNowNs
                         )
-                        "C${satellite.constellationType}/${satellite.svid} $freshness"
+                        "${SkyDomeStyle.constellationName(satellite.constellationType)} SVID ${satellite.svid} $freshness"
                     }
                 })
             }
@@ -136,7 +137,7 @@ fun GnssHealthScreen(
                 } else {
                     analysis.gnssDomain.constellationSummaries.forEach { summary ->
                         Text(
-                            "Android constellation ${summary.constellationType}: ${summary.distinctSatelliteCount} satellites · matched ${summary.matchedCount} · status-only ${summary.statusOnlyCount} · raw-only ${summary.rawOnlyCount}",
+                            "${SkyDomeStyle.constellationName(summary.constellationType)} (Android type ${summary.constellationType}): ${summary.distinctSatelliteCount} satellites · matched ${summary.matchedCount} · status-only ${summary.statusOnlyCount} · raw-only ${summary.rawOnlyCount}",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

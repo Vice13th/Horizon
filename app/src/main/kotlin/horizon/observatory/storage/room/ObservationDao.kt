@@ -24,6 +24,9 @@ interface ObservationDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertObservation(observation: ObservationEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertObservations(observations: List<ObservationEntity>): List<Long>
+
     @Query("SELECT * FROM observations WHERE sessionId = :sessionId ORDER BY sequenceNumber ASC")
     fun getObservationsOrderedForSession(sessionId: String): Flow<List<ObservationEntity>>
 
@@ -36,6 +39,35 @@ interface ObservationDao {
 
     @Query("SELECT * FROM observations WHERE sessionId = :sessionId ORDER BY sequenceNumber DESC LIMIT :limit")
     suspend fun getRecentObservationsSnapshot(sessionId: String, limit: Int): List<ObservationEntity>
+
+    @Query("SELECT DISTINCT type FROM observations WHERE sessionId = :sessionId")
+    suspend fun getObservationTypesForSession(sessionId: String): List<String>
+
+    @Query(
+        """
+        SELECT * FROM observations
+        WHERE sessionId = :sessionId AND type = :type
+        ORDER BY sequenceNumber DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentObservationsForType(
+        sessionId: String,
+        type: String,
+        limit: Int
+    ): List<ObservationEntity>
+
+    /** Keeps a bounded history for every observed type so high-rate sources cannot evict rare evidence. */
+    @Transaction
+    suspend fun getRecentPanelSnapshot(
+        sessionId: String,
+        perTypeLimit: Int
+    ): List<ObservationEntity> {
+        require(perTypeLimit > 0) { "Per-type observation limit must be positive" }
+        return getObservationTypesForSession(sessionId)
+            .flatMap { type -> getRecentObservationsForType(sessionId, type, perTypeLimit) }
+            .sortedBy { it.sequenceNumber }
+    }
 
     /** Reads the visible suffix and its matching clock context atomically, without widening the visible rows. */
     @Transaction

@@ -8,6 +8,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import horizon.observatory.domain.model.IncrementalIntegrityAudit
 import horizon.observatory.domain.model.RawObservationView
+import horizon.observatory.domain.model.TimestampDomain
 import horizon.observatory.analysis.gnss.GnssCorrelationEngine
 import horizon.observatory.export.model.DatasetManifest
 import horizon.observatory.storage.entity.ObservationEntity
@@ -171,7 +172,8 @@ class ExportEngine(
                         sequenceNumber = row.sequenceNumber,
                         sourceMonotonicTimestampNs = row.monotonicTimestampNs,
                         ingestionMonotonicTimestampNs = row.ingestionMonotonicTimestampNs,
-                        provider = row.provider
+                        provider = row.provider,
+                        timestampDomain = TimestampDomain.fromStoredValue(row.timestampDomain)
                     )
                 )
                 when (row.type) {

@@ -1,12 +1,13 @@
 package horizon.observatory.analysis
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PanelScopePolicyTest {
     @Test
-    fun describe_reportsPopulationStatisticUnitsAndBothWindowLimits() {
+    fun describe_reportsPopulationStatisticUnitsAndPerTypeWindowLimit() {
         val label = PanelScopePolicy.describe(
             population = "GNSS_RAW_MEASUREMENT C/N0",
             statistic = "ARITHMETIC MEAN",
@@ -19,7 +20,7 @@ class PanelScopePolicyTest {
         )
 
         assertEquals(
-            "ARITHMETIC MEAN · n=118/120 GNSS_RAW_MEASUREMENT C/N0 · window=512/512 observations · dB-Hz · newest sequence-ordered rows; elapsed duration varies",
+            "ARITHMETIC MEAN · n=118/120 GNSS_RAW_MEASUREMENT C/N0 · window=512 rows, max 512 per observation type · dB-Hz · newest sequence-ordered rows; elapsed duration varies",
             label
         )
     }
@@ -55,8 +56,8 @@ class PanelScopePolicyTest {
 
         assertTrue(label.contains("n=125/120"))
         assertTrue(label.contains("SAMPLE CAP EXCEEDED"))
-        assertTrue(label.contains("window=600/512"))
-        assertTrue(label.contains("WINDOW CAP EXCEEDED"))
+        assertTrue(label.contains("window=600 rows, max 512 per observation type"))
+        assertFalse(label.contains("WINDOW CAP EXCEEDED"))
     }
 
     @Test
@@ -77,7 +78,7 @@ class PanelScopePolicyTest {
         assertTrue(label.contains("INVALID SAMPLE COUNT"))
         assertTrue(label.contains("INVALID SAMPLE LIMIT"))
         assertTrue(label.contains("INVALID WINDOW COUNT"))
-        assertTrue(label.contains("INVALID WINDOW LIMIT"))
+        assertTrue(label.contains("INVALID PER-TYPE WINDOW LIMIT"))
         assertTrue(label.contains("UNIT UNAVAILABLE"))
         assertTrue(label.contains("TIME BASIS UNAVAILABLE"))
     }

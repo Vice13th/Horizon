@@ -37,6 +37,8 @@ TimestampDomain distinguishes ANDROID_ELAPSED_REALTIME_NANOS, SOURCE_TIMESTAMP, 
 
 Do not compare timestamps from incompatible domains. Do not replace a null source timestamp with zero or ingress time. Ingress time answers when Horizon received this row; it is not the physical measurement time.
 
+Source-timestamp regression diagnostics compare each known `TimestampDomain` against its own previous value, so interleaving records from different domains does not create a false regression. `UNKNOWN` timestamps remain included in the timestamped-row count but are not compared. This diagnostic does not establish a hardware clock fault or scientific validity. Ingestion timestamps remain a separate serialized Horizon clock and are checked in sequence order.
+
 ## 3. Room persistence contract
 
 Current database: horizon_observatory.db, Room schema version **7**.
@@ -60,7 +62,9 @@ The (sessionId, sequenceNumber) pair is unique. An observation references its ow
 
 ### pending_observations
 
-PendingObservationEntity mirrors persisted evidence fields and uses (sessionId, sequenceNumber) as its primary key. The queue first inserts a pending row, then atomically inserts the durable observation and deletes the pending row during drain.
+PendingObservationEntity mirrors persisted evidence fields and uses (sessionId, sequenceNumber) as its primary key. The queue first inserts pending rows, then atomically inserts and deletes ordered batches of up to 128 rows during drain. Sensor collection uses a bounded batch of at most 16 observations or 50 ms, whichever occurs first; remaining observations are flushed when the source closes. The pending queue remains durable per row, and batch commit does not change sequence ordering or callback-loss accounting.
+
+The sensor batching limits bound only the collector's in-memory batch; they do not cap the durable pending table or discard/coalesce source observations. The callbackFlow's existing 64-item buffer and non-blocking `trySend` remain in force, so callback rejection is still possible and continues to be counted as `CHANNEL_FULL` or `CHANNEL_CLOSED`. Per-observation durable pending enqueue remains before the batch drain. The 50 ms window can add up to 50 ms of collector-side delay before a batch begins persistence, in addition to persistence and scheduling delay. This behavior applies only to the sensor source; GNSS, location, cellular and other producers retain single-observation collection.
 
 ### Migration policy
 

@@ -23,6 +23,10 @@ internal fun satelliteColumnsForWidth(widthDp: Float, fontScale: Float): Int {
     }
 }
 
+internal fun sessionControlsUseInlineActions(widthDp: Float, fontScale: Float): Boolean =
+    widthDp.isFinite() && widthDp >= 440f &&
+        fontScale.isFinite() && fontScale > 0f && fontScale <= 1.35f
+
 
 /** Device identity shown before and after a recording session exists. */
 internal data class DeviceIdentityDisplay(

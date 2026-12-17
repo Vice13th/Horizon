@@ -5,6 +5,48 @@ import org.junit.Test
 
 class ObservatoryServiceStartPolicyTest {
     @Test
+    fun stopRequestedDuringStartStopsTheSessionAfterInitialization() {
+        assertEquals(
+            ObservatoryServiceStartPolicy.PostStartAction.STOP_SESSION,
+            ObservatoryServiceStartPolicy.postStartAction(stopRequested = true, sessionActive = true)
+        )
+    }
+
+    @Test
+    fun stopRequestedBeforeSessionCreationStopsTheServiceAfterStartAborts() {
+        assertEquals(
+            ObservatoryServiceStartPolicy.PostStartAction.STOP_SERVICE,
+            ObservatoryServiceStartPolicy.postStartAction(stopRequested = true, sessionActive = false)
+        )
+    }
+
+    @Test
+    fun ordinaryStartContinuesWhenNoStopWasRequested() {
+        assertEquals(
+            ObservatoryServiceStartPolicy.PostStartAction.CONTINUE,
+            ObservatoryServiceStartPolicy.postStartAction(stopRequested = false, sessionActive = true)
+        )
+    }
+
+    @Test
+    fun restartIsDeferredUntilShutdownCompletes() {
+        assertEquals(
+            true,
+            ObservatoryServiceStartPolicy.shouldRestartAfterStop(
+                shutdownCompleted = true,
+                restartRequested = true
+            )
+        )
+        assertEquals(
+            false,
+            ObservatoryServiceStartPolicy.shouldRestartAfterStop(
+                shutdownCompleted = false,
+                restartRequested = true
+            )
+        )
+    }
+
+    @Test
     fun explicitRecoveryActionNeverRequestsObservationStart() {
         assertEquals(
             ObservatoryServiceStartPolicy.Disposition.RECOVER_ONLY,
