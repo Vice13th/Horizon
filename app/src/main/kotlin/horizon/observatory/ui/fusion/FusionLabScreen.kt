@@ -311,7 +311,7 @@ fun FusionLabScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "Algorithm ${snapshot.algorithmVersion} · inputs=$analysisWindowCount/512 · features=${snapshot.features.size} · associations=${snapshot.temporalAssociations.size} · outliers=${snapshot.outlierCandidates.size} · findings=${snapshot.findings.size} · sources=${snapshot.sourceSummaries.size} · truncated pairs=${snapshot.truncatedAssociationsCount}",
+                    "Algorithm ${snapshot.algorithmVersion} · inputs=$analysisWindowCount (max 512/type) · features=${snapshot.features.size} · associations=${snapshot.temporalAssociations.size} · outliers=${snapshot.outlierCandidates.size} · findings=${snapshot.findings.size} · sources=${snapshot.sourceSummaries.size} · truncated pairs=${snapshot.truncatedAssociationsCount}",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace
                 )
