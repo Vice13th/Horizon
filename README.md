@@ -39,7 +39,7 @@ flowchart TD
     NLAB --> SUMMARY[Aggregate-only import summary]
 ~~~
 
-The diagrams and detailed boundaries are in [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md).
+The diagrams and detailed boundaries are in [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md). The session lifecycle and panel-snapshot reliability change is documented with its evidence boundaries in [the verification receipt](docs/verification/SESSION_RELIABILITY_FIX_2026-12-17.md) and [sanitized artifact](artifacts/session-reliability-fix-2026-12-17.json). The earlier [live application audit](docs/verification/LIVE_APP_AUDIT_2026-12-17.md) is explicitly historical and predates that fix.
 
 ## Computations and scientific methods
 
@@ -74,6 +74,7 @@ Separate private research explored feature-reconstruction and candidate GNSS mod
 | `firmware/esp32-horizon-coprocessor/` | ESP32 UART coprocessor and COBS/CRC16 protocol |
 | `firmware/HorizonUnoBridge/` | Separate Arduino Uno bridge target |
 | `docs/` | Architecture, computation, GNSS export evidence, Neural Lab, build and validation documentation |
+| `artifacts/` | Sanitized machine-readable verification receipts; no raw observations or location-bearing archives |
 
 ## Build and test
 

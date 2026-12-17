@@ -1,10 +1,11 @@
 # Capability status and limitations
 
-**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-17. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md). Device verification receipts: [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md) and [Live application audit](verification/LIVE_APP_AUDIT_2026-12-17.md).
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-17 at issue branch HEAD `76ec7983ebd203ca47838040f36be046043f5c51` (reliability fix introduced at `2a4b0570f10b6548ac4fd1658b04c765f08298f8`). Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md). Device verification receipts: [Live GNSS device verification](verification/LIVE_GNSS_CAPTURE_2026-12-13.md), [historical live application audit](verification/LIVE_APP_AUDIT_2026-12-17.md), and [session reliability fix verification](verification/SESSION_RELIABILITY_FIX_2026-12-17.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
 | Android observation app | Implemented | Kotlin/Compose UI, session lifecycle, acquisition sources, Room persistence, export | Universal sensor/radio availability |
+| Session start/stop and panel refresh resilience | Implemented; focused tests pass, manual post-fix session unverified | STOP during startup, defer START during successful shutdown, bounded per-type panel snapshots, same-session empty-refresh retention | Proof that the reported long-session clearing or rapid start/stop/restart issue is resolved on-device |
 | Raw GNSS capture | Implemented, device-dependent | Android measurement/status/navigation callbacks and clock context | Complete navigation decoding or independent PVT |
 | GNSS callback delivery | Instrumented; device loss observed | Per-stream attempted/accepted/rejected counters; 2026-12-13 persisted 1,468/1,468 raw rows for its counted callback path, while the 2026-12-17 run rejected 1,574/3,522 raw measurement rows (44.69%) and 111/331 status rows (33.53%) | Lossless callback acquisition or complete GNSS evidence; accepted-to-persistence reconciliation does not recover pre-enqueue rejections |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
@@ -50,7 +51,7 @@
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
 9. Re-measure sensor callback/channel saturation after bounded batching and investigate cross-stream event-time regressions; repeat device testing before relying on sensor-fusion completeness. The available post-change gate covers unit and Room behavior only; it is not a new acquisition measurement.
 10. The Overview session controls now avoid the three-action inline layout below 440 dp or above 1.35 font scale, addressing the previously observed `CREATE SESSION` clipping configuration. Verify the rendered layout on SM-A075F and at supported display/font scales; this source-level layout policy has not been visually re-verified on the locked handset.
-11. The asynchronous start/stop race and global cross-type UI-window eviction now have focused source and Room tests. Repeat a >1-minute device session and rapid start/stop/restart on SM-A075F to determine whether the reported UI clearing remains and verify actual service/session lifecycle transitions.
+11. The asynchronous start/stop race and global cross-type UI-window eviction have passing focused JVM tests and 5 passing Room instrumentation tests (owner-reported). Repeat a >1-minute device session and rapid start/stop/restart on SM-A075F to determine whether the reported UI clearing remains and verify actual service/session lifecycle transitions; the attempted post-fix run was blocked by ADB disconnection.
 
 See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md), [GNSS signal quality and anomaly detection](research/GNSS_SIGNAL_QUALITY_AND_ANOMALY_DETECTION.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 

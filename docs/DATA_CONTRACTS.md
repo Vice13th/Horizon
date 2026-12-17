@@ -84,6 +84,12 @@ COMPLETED and CRASH_CLOSED are terminal. Do not invent a direct transition from 
 
 The per-session sequence number is monotonic ordering evidence. It is separate from Android source event time, Horizon ingress time and UTC display time.
 
+### Bounded panel snapshots
+
+The live shared-panel projection queries up to the newest 512 observations **per persisted observation type**. Its aggregate can exceed 512 rows; it is a bounded display/analysis window and not a full-session history. A high-rate type therefore cannot evict every retained row of a lower-rate type from this projection. Persisted observations are not deleted or changed by the query.
+
+If a refresh for the already active session unexpectedly returns no rows, the UI may retain that same session's last committed panel snapshot and report the refresh anomaly. This safeguard does not apply across sessions and does not restore rows missing from Room. Reports and analysis results must continue to identify their requested scope/window.
+
 ## 5. Android GNSS clock and measurement contract
 
 GnssObservationSource persists event-level clock context and per-measurement values. The adapter joins rows only when the measurement and clock records have the exact same eventElapsedRealtimeNanos.

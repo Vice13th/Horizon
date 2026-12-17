@@ -1,5 +1,7 @@
 # Live application audit — 2026-12-17
 
+> **Historical scope:** this audit predates session-reliability commit `2a4b0570f10b6548ac4fd1658b04c765f08298f8`. It records the earlier global 512-row window and does not verify the later per-type panel projection, pending-STOP handling, or same-session empty-refresh retention. See [the post-change verification receipt](SESSION_RELIABILITY_FIX_2026-12-17.md).
+
 ## Result
 
 A foreground session was started from Overview at 15:50:00 and explicitly stopped at 15:55:34 device-local time on a Samsung SM-A075F running Android 17 / API 37. The elapsed capture was **334 seconds** and the app reached `COMPLETED` with **44,171 persisted observations**. The Export Center subsequently reported the session package `READY`. No raw archive, coordinates, or measurement payloads were copied to this repository.
@@ -32,7 +34,7 @@ GNSS Health was sampled 21 times during a 258-second interval while the foregrou
 
 The counters were finalized and complete. Rejections are material evidence loss before persistence; `countsComplete=true` means the counters were finalized, not that acquisition was lossless. The app-reported export `READY` status and completed lifecycle are not independent scientific validation.
 
-At the time of this capture, the post-close Export Center showed its latest 512-row global UI window as non-contiguous and not integrity-clean, as expected for a suffix whose sequence does not begin at one; that view explicitly distinguishes its bounded window from full-session verification. It reported 46 source-time regressions in that window. The package was not saved to shared storage or independently unpacked and re-verified outside the app, so no standalone ZIP/SQLite/hash result is claimed here.
+At the time of this pre-fix capture, the post-close Export Center showed its latest 512-row global UI window as non-contiguous and not integrity-clean, as expected for a suffix whose sequence does not begin at one; that view explicitly distinguishes its bounded window from full-session verification. It reported 46 source-time regressions in that window. This describes the older global-suffix behavior and must not be read as the current per-type panel window. The package was not saved to shared storage or independently unpacked and re-verified outside the app, so no standalone ZIP/SQLite/hash result is claimed here.
 
 ## Section smoke audit
 

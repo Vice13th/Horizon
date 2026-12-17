@@ -30,6 +30,8 @@ An explicit recovery action, or a sticky null-intent restart with recovery pendi
 
 The service is a location foreground service. Android permissions and foreground-service restrictions apply; source code cannot override OS policy.
 
+STOP remains available while the service is creating its persisted session. A stop request received in this interval is completed after startup reaches a stoppable state, or the service exits cleanly if session creation was not reached. A new START received during shutdown is deferred until successful finalization; a failed shutdown does not launch a replacement session or clear the pending-stop latch as if close had succeeded. Focused policy tests cover these decisions; a physical-device rapid start/stop/restart cycle remains unverified.
+
 ## 3. Observation ingress and persistence
 
 ~~~mermaid
@@ -60,6 +62,8 @@ Sensor batching changes consumer scheduling and transaction amortization only. A
 ## 4. Analysis snapshot lifecycle
 
 SessionAnalysisCoordinator sorts requested rows by sequence and observation identity, copies them into an immutable snapshot, records timestamp domains and event-time basis, and creates a version identity containing session/lifecycle, row count, sequence bounds, latest observation ID and row-identity SHA-256. It assigns a new generation to the requested channel, runs primary analysis and optional Fusion against the same snapshot, and refuses to publish a result when the generation is no longer current.
+
+The live panel input is bounded to at most 512 newest rows per persisted observation type, so its aggregate may exceed 512. When the same session's refresh unexpectedly yields no rows, the last committed panel snapshot can be retained as a presentation safeguard; this is not a Room recovery path. Session changes do not reuse that snapshot.
 
 This prevents a slow analysis of an older window from being displayed as the result for a newer request. It does not make the underlying observations more accurate.
 

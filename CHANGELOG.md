@@ -3,8 +3,9 @@
 ## 2026-12-17 — Session start/stop and live snapshot resilience
 
 - Session controls now expose STOP during the asynchronous start window, and the service completes a pending stop after startup instead of losing the command or leaving a foreground service stranded. Starts received during shutdown are deferred until finalization completes, and the stop latch is cleared only after a successful close.
-- Shared panels now read a bounded newest window per persisted observation type, so high-rate streams cannot evict rare types from the common UI snapshot. Empty refreshes retain the last committed rows for that same session; new sessions still start empty until evidence is persisted.
-- Added focused policy tests for pending stop completion and same-session snapshot retention, plus a Room regression test for rare-type retention past a global suffix. Device verification is pending.
+- Shared panels now read a bounded newest window per persisted observation type, so high-rate streams cannot evict rare types from the common UI snapshot. Empty refreshes retain the last committed rows for that same session; new sessions still start empty until evidence is persisted. Fusion's input counter now labels the aggregate count separately from its per-type maximum.
+- Focused JVM tests passed, and all 5 Room instrumentation tests passed on Samsung SM-A075F / Android 17 (reported by the issue worktree owner). Primary Debug assembly from commit `76ec7983ebd203ca47838040f36be046043f5c51` succeeded; the APK SHA-256 is `4D264557CE927EA7A00D0D3A2756411EB6B6B5AE139CB9ED690841F7271CDFEE`.
+- A post-fix >1-minute manual session and rapid start/stop/restart cycle remain unverified because ADB disconnected before finalized session evidence was captured. The earlier Dec 17 live audit predates this fix and is not post-fix evidence. See [the reliability-fix verification receipt](docs/verification/SESSION_RELIABILITY_FIX_2026-12-17.md) and its [machine-readable artifact](artifacts/session-reliability-fix-2026-12-17.json).
 
 ## 2026-12-17 — GNSS Health constellation names and device audit
 
@@ -12,6 +13,7 @@
 - Added pure JVM coverage for known names and unknown-code behavior.
 - Ran a 334-second foreground session on Samsung SM-A075F / Android 17, sampled the GNSS Health screen 21 times during 258 seconds, stopped explicitly, confirmed `COMPLETED`, and reviewed finalized delivery counters and the app-reported export result.
 - The screen remained populated in all 21 samples, but a short-window reduction was observed once (23 C/N0 samples / 6 correlated rows versus the usual ~70 / ~55), recovering on the next sample. The same run recorded callback rejections; this is not evidence of lossless acquisition.
+- This live audit predates the session reliability fix above. Its UI sampling and lifecycle observations are historical and do not verify the later fix.
 - Smoke-opened the primary sections and available utility screens. Fusion remained disabled, Cellular and antenna metadata were unavailable, and no CP210x device was attached. See [the full audit receipt](docs/verification/LIVE_APP_AUDIT_2026-12-17.md) for precise limits.
 
 ## Follow-up — Domain-aware source timestamp diagnostics

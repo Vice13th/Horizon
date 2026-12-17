@@ -1,0 +1,75 @@
+{
+  "artifactVersion": 1,
+  "recordedDate": "2026-12-17",
+  "artifactType": "session-reliability-fix-verification",
+  "repository": "Vice13th/Horizon",
+  "source": {
+    "branch": "vice666vice-repository-improvement",
+    "commit": "76ec7983ebd203ca47838040f36be046043f5c51",
+    "reliabilityFixCommit": "2a4b0570f10b6548ac4fd1658b04c765f08298f8",
+    "baselineBeforeFollowUp": "clean; tracking origin/vice666vice-repository-improvement"
+  },
+  "changeSummary": [
+    "Handle STOP requested during asynchronous session startup.",
+    "Defer a new START until successful shutdown finalization.",
+    "Use a bounded recent-observation window per persisted observation type for shared panel data.",
+    "Retain the last committed panel rows when a same-session refresh unexpectedly returns empty.",
+    "Label the Fusion aggregate input count separately from the 512-row per-type maximum."
+  ],
+  "panelWindow": {
+    "limitPerObservationType": 512,
+    "aggregateMayExceedLimit": true,
+    "fullSessionAnalysis": false,
+    "emptyRefreshRetentionScope": "same session only",
+    "persistenceRecovery": false
+  },
+  "validation": {
+    "focusedJvmTests": {
+      "status": "passed-reported-by-issue-worktree-owner",
+      "testCount": null,
+      "rawRunnerLogRetained": false
+    },
+    "roomInstrumentation": {
+      "status": "passed-reported-by-issue-worktree-owner",
+      "testCount": 5,
+      "deviceModel": "Samsung SM-A075F",
+      "androidVersion": 17,
+      "rawRunnerLogRetained": false
+    },
+    "primaryDebugBuild": {
+      "status": "passed",
+      "command": ".\\gradlew.bat :app:assemblePrimaryDebug --no-daemon --max-workers=1 --no-parallel --console=plain",
+      "sourceCommit": "76ec7983ebd203ca47838040f36be046043f5c51",
+      "gradleResult": "BUILD SUCCESSFUL",
+      "actionableTasks": 98,
+      "taskExecution": "all up-to-date"
+    },
+    "apk": {
+      "path": "app/build/outputs/apk/primary/debug/app-primary-debug.apk",
+      "bytes": 12884314,
+      "sha256": "4D264557CE927EA7A00D0D3A2756411EB6B6B5AE139CB9ED690841F7271CDFEE",
+      "package": "horizon.observatory.v2.debug",
+      "versionCode": 3,
+      "versionName": "2.0.0-alpha.2"
+    },
+    "postFixManualSession": {
+      "status": "blocked",
+      "reason": "ADB disconnected during the attempted greater-than-one-minute session.",
+      "finalizedSessionEvidenceCaptured": false,
+      "rapidStartStopRestartVerified": false
+    },
+    "apkInstallAndLaunch": {
+      "status": "not-verified",
+      "pmPathChecked": false,
+      "packageDumpChecked": false,
+      "mainActivityResumeChecked": false
+    }
+  },
+  "conclusion": "Focused source and Room tests passed, and the Primary Debug APK assembled. Post-fix manual session lifecycle and UI behavior remain unverified.",
+  "relatedHistoricalAudit": "docs/verification/LIVE_APP_AUDIT_2026-12-17.md",
+  "privacy": {
+    "rawObservationsIncluded": false,
+    "coordinatesIncluded": false,
+    "deviceArchiveIncluded": false
+  }
+}

@@ -11,7 +11,7 @@ The exact same List<ObservationEntity> instance is passed to SessionAnalysisEngi
 
 Request generations are partitioned by channel (ui, report). A newer request on one channel suppresses an older result on that channel without invalidating the other channel. cancel invalidates only its own generation. CPU work already inside a synchronous engine is not preempted; its result is discarded at the coordinator boundary, while Compose coroutine cancellation prevents stale UI publication after the worker returns.
 
-The UI panels consume SessionObservationSnapshot.observations; the analysis result is committed only when its version still matches the current session/lifecycle snapshot. Fusion-off or missing/superseded results are rendered as unavailable, not as the previous snapshot. Full-session report analysis uses its own report-channel immutable snapshot and the same list for derived report values and serialized observation rows.
+The UI panels consume `SessionObservationSnapshot.observations`, whose live query is bounded to at most 512 newest rows per persisted observation type (the aggregate may exceed 512). The analysis result is committed only when its version still matches the current session/lifecycle snapshot. Fusion-off or missing/superseded results are rendered as unavailable, not as a stale analysis result. Separately, if a same-session refresh unexpectedly returns no panel rows, the UI may retain the last committed panel snapshot as a presentation safeguard; it does not recover persisted data and is not reused for a different session. Full-session report analysis uses its own report-channel immutable snapshot and the same list for derived report values and serialized observation rows.
 
 ## Tests
 

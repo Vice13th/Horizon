@@ -15,9 +15,9 @@ Dependency resolution may require network access. The current wrapper uses Gradl
 
 ## 1.1 Session lifecycle and live-panel resilience
 
-The session controls expose STOP while the foreground service is still creating its persisted session. If STOP arrives during that asynchronous start, the service either stops the newly initialized session or exits cleanly if session creation was not reached. A new START received during shutdown is deferred until successful finalization; failed shutdown does not silently launch another session. Live panels read up to 512 newest rows per persisted observation type (rather than a global 512-row suffix), keeping high-rate sources from evicting rarer evidence. The previous committed rows are retained if a same-session refresh unexpectedly returns empty; this is a display safeguard and does not restore or alter persisted evidence. The focused JVM tests are `ObservatoryServiceStartPolicyTest`, `SessionAnalysisCoordinatorTest`, and `PanelScopePolicyTest`; `ObservationDaoRecentSnapshotInstrumentedTest` covers the per-type Room query on device.
+The session controls expose STOP while the foreground service is still creating its persisted session. If STOP arrives during that asynchronous start, the service either stops the newly initialized session or exits cleanly if session creation was not reached. A new START received during shutdown is deferred until successful finalization; failed shutdown does not silently launch another session. Live panels use a bounded latest window of up to 512 rows per persisted observation type, keeping high-rate sources from evicting rarer evidence. The aggregate window may exceed 512 and is not full-session analysis. The previous committed rows are retained if a same-session refresh unexpectedly returns empty; this is a display safeguard and does not restore or alter persisted evidence.
 
-Device-level verification is pending the focused Room instrumentation test and an app session with this build. No claim is made that the earlier periodic-disappearance report has been reproduced or fully diagnosed.
+The issue worktree owner reported passing focused JVM tests and all 5 Room instrumentation tests on Samsung SM-A075F / Android 17. Primary Debug assembly also succeeded at source commit `76ec7983ebd203ca47838040f36be046043f5c51`; the APK SHA-256 is `4D264557CE927EA7A00D0D3A2756411EB6B6B5AE139CB9ED690841F7271CDFEE`. The post-fix manual >1-minute session and rapid start/stop/restart cycle remain unverified because ADB disconnected before a completed session trace was captured. The earlier Dec 17 live audit predates this fix. See [Session reliability fix verification](verification/SESSION_RELIABILITY_FIX_2026-12-17.md) and the [sanitized artifact](../artifacts/session-reliability-fix-2026-12-17.json).
 
 ## 2. Android unit tests
 
@@ -194,6 +194,8 @@ The handset remained behind the biometric prompt, so the visual result on SM-A07
 
 ## 8.4 GNSS Health constellation labels and live application audit — 2026-12-17
 
+This is a pre-session-reliability-fix audit. The 334-second session and 21 UI samples below were captured before commit `2a4b0570f10b6548ac4fd1658b04c765f08298f8` and must not be used as evidence for that commit's lifecycle or panel-refresh changes.
+
 The connected GNSS Health screen displayed numeric-only labels such as `Android constellation 1` and `C1/6`, so operators could not see constellation names. Added the shared presentation mapping and now display full names in both constellation summaries and freshness rows; unknown values retain an explicit unmapped label with the Android code. `SkyDomeStyleTest` covers GPS, GLONASS, BeiDou, Galileo, and an unknown code.
 
 On Samsung SM-A075F / Android 17 (API 37), a user-visible foreground recording ran from 15:50:00 to 15:55:34 local time (334 seconds), was explicitly stopped, reached `COMPLETED`, persisted 44,171 observations, and the Export Center reported the session package `READY`. GNSS Health was sampled 21 times over 258 seconds while recording. The status remained `RECORDING` in all samples and populated metrics were present throughout, but one sample showed 23 C/N0 samples and 6 latest correlated rows (0 used-in-fix), returning on the next 13-second sample to 72 C/N0 samples and 55 latest correlated rows. This is a transient evidence-window reduction, not proof of total UI erasure or its cause. Samples were not frequent enough to exclude shorter flickers.
@@ -204,7 +206,13 @@ The primary tabs and utility surfaces were smoke-opened. Sections that depend on
 
 `SkyDomeStyleTest` (4 tests) and the app compile passed; Primary Debug APK SHA-256 `47E6152168DED68BD739D08D90DC8606F07034C43F697F67E342B998D392BB3B` was rebuilt and installed after the label change. The installed GNSS Health screen displayed GPS, SBAS, GLONASS, BeiDou and Galileo names. Full session archive bytes were not copied off-device or independently re-verified outside the app. No coordinates or raw measurement data were copied to the repository. See [Live application audit](verification/LIVE_APP_AUDIT_2026-12-17.md).
 
-## 8.5 Domain-aware source timestamp diagnostics
+## 8.5 Session lifecycle and panel snapshot resilience — 2026-12-17
+
+Focused JVM tests passed and the issue worktree owner reported 5 passing Room instrumentation tests on Samsung SM-A075F / Android 17. The Primary Debug APK assembled from issue-branch HEAD `76ec7983ebd203ca47838040f36be046043f5c51`; the artifact in that worktree is 12,884,314 bytes with SHA-256 `4D264557CE927EA7A00D0D3A2756411EB6B6B5AE139CB9ED690841F7271CDFEE`. These tests and the build do not substitute for a manual recording.
+
+ADB disconnected during the attempted post-fix >1-minute session, so no completed-session evidence was captured. A rapid start/stop/restart cycle, installation of this APK, and post-fix user-visible panel behavior remain unverified. The full boundary and machine-readable record are in [the session reliability verification receipt](verification/SESSION_RELIABILITY_FIX_2026-12-17.md) and [artifact](../artifacts/session-reliability-fix-2026-12-17.json).
+
+## 8.6 Domain-aware source timestamp diagnostics
 
 The integrity audit and current-window session analysis now compare source timestamps only against the prior value in the same known `TimestampDomain`. `UNKNOWN` source timestamps still count as present but are excluded from regression comparisons. The persisted Room schema and export schema are unchanged; session finalization, live analysis and export preflight all pass the stored timestamp domain into the shared audit contract. Ingestion-time integrity remains a separate global sequence-order check.
 
