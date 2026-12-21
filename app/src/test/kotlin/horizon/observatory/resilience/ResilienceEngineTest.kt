@@ -79,6 +79,8 @@ class ResilienceEngineTest {
 
     @Test fun navigationStateMachine_labelsCoastingSeparatelyFromInertialIntegration() {
         val m = NavigationContinuityStateMachine(transitionDebounceSamples = 2)
+        repeat(2) { m.update(NavigationEvidence(healthyGnss = true)) }
+        assertEquals(NavigationState.FULL_GNSS, m.state)
         assertNull(m.update(NavigationEvidence(gnssLost = true)))
         assertEquals(NavigationState.GNSS_DEGRADED, m.update(NavigationEvidence(gnssLost = true))!!.to)
         assertNull(m.update(NavigationEvidence(gnssLost = true)))

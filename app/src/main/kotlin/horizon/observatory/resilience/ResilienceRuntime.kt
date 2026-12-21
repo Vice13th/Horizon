@@ -63,7 +63,7 @@ class ResilienceRuntime(
     private var lastEvaluationNs: Long? = null
     private var hadGnssEvidence = false
     private var latestTrusted: TrustedPvt? = null
-    private var consecutiveValidPvt = 0
+    private var consecutiveHealthyPvt = 0
     private var pvtStreakStartNs: Long? = null
     private var rejectedPvtCount = 0
     private var outOfOrderPvtCount = 0
@@ -110,9 +110,23 @@ class ResilienceRuntime(
         return true
     }
 
-    fun accept(observation: RawObservation): ResilienceRuntimeUpdate? {
+    fun accept(observation: RawObservation): ResilienceRuntimeUpdate? = acceptAndReportFix(observation, null)
+
+    /**
+     * Report the observed fix independently of sparse resilience events. Only a source- and
+     * time-validated fix can be published or used as the anchor for a later estimate.
+     */
+    internal fun acceptAndReportFix(
+        observation: RawObservation,
+        onFix: ((ObservedFixMapping) -> Unit)?
+    ): ResilienceRuntimeUpdate? {
         interferenceStateChanged = false
-        val payload = runCatching { JSONObject(observation.payloadJson) }.getOrNull()
+        val payload = when (observation.type) {
+            ObservationType.GNSS_STATUS, ObservationType.GNSS_RAW_MEASUREMENT ->
+                runCatching { JSONObject(observation.payloadJson) }.getOrNull()
+            else -> null
+        }
+        var observedFix: ObservedFixMapping.Mapped? = null
         val sourceNs = observation.monotonicTimestampNs
         val arrivalNs = observation.ingestionMonotonicTimestampNs ?: sourceNs
         val now: Long? = arrivalNs?.let { maxOf(it, lastEvaluationNs ?: it) }
@@ -172,7 +186,10 @@ class ResilienceRuntime(
                 previousMeasurements[key] = PreviousMeasurement(observation.monotonicTimestampNs ?: 0L, pseudorangeRate, adr)
                 lastTrustDecisions = trust
             }
-            ObservationType.GNSS_FIX -> if (now != null) acceptFix(payload, sourceNs, now) else rejectedPvtCount++
+            ObservationType.GNSS_FIX -> when (val fix = acceptFix(observation, now)) {
+                is ObservedFixMapping.Rejected -> onFix?.invoke(fix)
+                is ObservedFixMapping.Mapped -> observedFix = fix
+            }
             // Raw IMU observations are retained by acquisition, but are not integrated into navigation yet.
             ObservationType.SENSOR_ACCEL, ObservationType.SENSOR_GYRO,
             ObservationType.SENSOR_ROTATION, ObservationType.SENSOR_GRAVITY -> Unit
@@ -183,20 +200,18 @@ class ResilienceRuntime(
         if (now == null) return null
         lastEvaluationNs = now
         val pvtNs = lastValidPvtNs
-        val pvtAgeMs = pvtNs?.let { (now - it).coerceAtLeast(0L) / 1_000_000L }
-        val statusAgeMs = lastGnssStatusNs?.let { (now - it).coerceAtLeast(0L) / 1_000_000L }
-        lastComputedPvtAgeMs = pvtAgeMs
-        val staleMs = pvtPolicy.staleAfterMs
+        lastComputedPvtAgeMs = pvtNs?.let { (now - it).coerceAtLeast(0L) / 1_000_000L }
+        val staleNs = ms(pvtPolicy.staleAfterMs)
         // Position currency comes from the last valid PVT alone. Only before any PVT has ever been
         // seen can status callbacks stand in as the (partial) GNSS evidence.
-        val lost = if (pvtNs != null) (pvtAgeMs ?: 0L) > staleMs
-        else hadGnssEvidence && (statusAgeMs ?: Long.MAX_VALUE) > staleMs
+        val lost = if (pvtNs != null) now - pvtNs > staleNs
+        else hadGnssEvidence && (lastGnssStatusNs?.let { now - it > staleNs } ?: true)
         val trusted = latestTrusted
         val healthy = !lost && trusted != null && trusted.horizontalUncertaintyM <= pvtPolicy.healthyHorizontalUncertaintyM
         val partial = !lost && hadGnssEvidence && trusted == null
         val degraded = !lost && hadGnssEvidence && !healthy && !partial
         val recoveryReady = !lost && healthy && pvtNs != null &&
-            consecutiveValidPvt >= pvtPolicy.recoveryMinConsecutiveFixes &&
+            consecutiveHealthyPvt >= pvtPolicy.recoveryMinConsecutiveFixes &&
             pvtStreakStartNs?.let { pvtNs - it >= ms(pvtPolicy.recoveryMinDwellMs) } == true
 
         // Coasting is only offered while the coordinate is not current and only if the projection
@@ -224,6 +239,12 @@ class ResilienceRuntime(
                 recoveryGnss = stateMachine.state != NavigationState.FULL_GNSS && recoveryReady
             )
         )
+
+        if (observedFix != null && onFix != null) {
+            val snapshot = observedFix.snapshot
+            onFix(if (snapshot.navigationState == navigationState) observedFix
+                else ObservedFixMapping.Mapped(snapshot.copy(navigationState = navigationState)))
+        }
 
         var estimate: NavigationEstimate? = null
         var rejectionToReport: CoastingRejection? = null
@@ -263,41 +284,50 @@ class ResilienceRuntime(
         return update
     }
 
-    private fun acceptFix(payload: JSONObject?, sourceNs: Long?, now: Long) {
-        val latitude = payload?.finiteOrNull("latitude")
-        val longitude = payload?.finiteOrNull("longitude")
-        val accuracy = payload?.finiteOrNull("accuracyMeters")
-        if (payload == null || sourceNs == null || latitude == null || longitude == null || accuracy == null ||
-            latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0 ||
-            accuracy < 0.0 || sourceNs <= 0L
-        ) {
+    private fun acceptFix(observation: RawObservation, now: Long?): ObservedFixMapping {
+        val mapped = ObservedFixMapper.map(observation, navigationState)
+        if (mapped is ObservedFixMapping.Rejected) {
             rejectedPvtCount++
-            return
+            return mapped
         }
-        if (sourceNs - now > ms(pvtPolicy.maxFutureSkewMs)) { rejectedPvtCount++; return }
+        val snapshot = (mapped as ObservedFixMapping.Mapped).snapshot
+        val sourceNs = snapshot.timestampMonotonicNs
+        if (now == null || now < 0L || sourceNs - now > ms(pvtPolicy.maxFutureSkewMs)) {
+            rejectedPvtCount++
+            return ObservedFixMapping.Rejected("INVALID_OR_FUTURE_PVT_TIME")
+        }
         val previous = lastValidPvtNs
-        // Duplicate or out-of-order solutions can never replace newer evidence or move the clock back.
-        if (previous != null && sourceNs <= previous) { outOfOrderPvtCount++; return }
-        // A position that is already stale on arrival (old source timestamp) is not a current PVT.
-        if (now - sourceNs > ms(pvtPolicy.staleAfterMs)) { staleOnArrivalPvtCount++; return }
+        if (previous != null && sourceNs <= previous) {
+            outOfOrderPvtCount++
+            return ObservedFixMapping.Rejected("OUT_OF_ORDER_PVT")
+        }
+        if (now - sourceNs > ms(pvtPolicy.staleAfterMs)) {
+            staleOnArrivalPvtCount++
+            return ObservedFixMapping.Rejected("STALE_ON_ARRIVAL")
+        }
         latestTrusted = TrustedPvt(
-            latitudeDeg = latitude,
-            longitudeDeg = longitude,
-            altitudeM = payload.finiteOrNull("altitude"),
-            speedMps = payload.finiteOrNull("speedMetersPerSecond")?.takeIf { it >= 0.0 },
-            headingDeg = payload.finiteOrNull("bearingDegrees")?.takeIf { it >= 0.0 && it < 360.0 },
+            latitudeDeg = snapshot.latitudeDeg,
+            longitudeDeg = snapshot.longitudeDeg,
+            altitudeM = snapshot.altitudeM,
+            speedMps = snapshot.speedMps,
+            headingDeg = snapshot.bearingDeg,
             timestampMonotonicNs = sourceNs,
-            horizontalUncertaintyM = accuracy,
-            verticalUncertaintyM = payload.finiteOrNull("verticalAccuracyMeters")?.takeIf { it >= 0.0 }
+            horizontalUncertaintyM = snapshot.horizontalUncertaintyM,
+            verticalUncertaintyM = snapshot.verticalUncertaintyM
         )
         lastValidPvtNs = sourceNs
-        if (previous != null && sourceNs - previous <= ms(pvtPolicy.staleAfterMs)) {
-            consecutiveValidPvt++
+        // A degraded fix is still observed, but cannot count toward healthy reacquisition.
+        if (snapshot.horizontalUncertaintyM > pvtPolicy.healthyHorizontalUncertaintyM) {
+            consecutiveHealthyPvt = 0
+            pvtStreakStartNs = null
+        } else if (pvtStreakStartNs != null && previous != null && sourceNs - previous <= ms(pvtPolicy.staleAfterMs)) {
+            consecutiveHealthyPvt++
         } else {
-            consecutiveValidPvt = 1
+            consecutiveHealthyPvt = 1
             pvtStreakStartNs = sourceNs
         }
         hadGnssEvidence = true
+        return mapped
     }
 
     private fun evaluateAgreement(now: Long): ConsistencyDecision {
@@ -324,12 +354,6 @@ class ResilienceRuntime(
     }
 
     private fun ms(value: Long): Long = value * 1_000_000L
-
-    private fun JSONObject.finiteOrNull(key: String): Double? {
-        if (!has(key) || isNull(key)) return null
-        val number = opt(key) as? Number ?: return null
-        return number.toDouble().takeIf { it.isFinite() }
-    }
 
     companion object {
         const val GNSS_SOURCE_ID = "GNSS_PVT"

@@ -14,8 +14,8 @@ class LocationContinuityStatusTest {
     @Test fun stoppingWhileServiceIsActuallyStopping() = assertEquals(ContinuityUiState.STOPPING, reduce(false, svc(ContinuityServiceStatus.STOPPING)))
     @Test fun permissionBeatsEverythingWhileRequested() = assertEquals(ContinuityUiState.PERMISSION_REQUIRED, reduce(true, svc(ContinuityServiceStatus.ACTIVE), perm = false, loc = false))
     @Test fun locationServicesOff() = assertEquals(ContinuityUiState.LOCATION_OFF, reduce(true, svc(ContinuityServiceStatus.ACTIVE), loc = false))
-    @Test fun activeOnlyWhenFullGnssOrNoStateYet() {
-        assertEquals(ContinuityUiState.ACTIVE, reduce(true, svc(ContinuityServiceStatus.ACTIVE)))
+    @Test fun activeOnlyWhenFullGnss() {
+        assertEquals(ContinuityUiState.STARTING, reduce(true, svc(ContinuityServiceStatus.ACTIVE)))
         assertEquals(ContinuityUiState.ACTIVE, reduce(true, svc(ContinuityServiceStatus.ACTIVE, NavigationState.FULL_GNSS)))
         for (n in NavigationState.values().filter { it != NavigationState.FULL_GNSS })
             assertEquals("$n", ContinuityUiState.DEGRADED, reduce(true, svc(ContinuityServiceStatus.ACTIVE, n)))

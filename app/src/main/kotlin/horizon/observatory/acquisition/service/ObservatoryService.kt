@@ -44,13 +44,11 @@ import horizon.observatory.storage.queue.ObservationPersistenceQueue
 import horizon.observatory.storage.repository.SessionRepository
 import horizon.observatory.storage.repository.toObservationEntity
 import horizon.observatory.resilience.EmergencyNavigationController
-import horizon.observatory.resilience.NavigationState
 import horizon.observatory.resilience.ResilienceRuntime
 import horizon.observatory.resilience.ResilienceRuntimeUpdate
 import horizon.observatory.resilience.ContinuityFailure
 import horizon.observatory.resilience.ContinuityServiceStatus
 import horizon.observatory.resilience.ContinuityStatusHub
-import horizon.observatory.resilience.ObservedFixMapper
 import horizon.observatory.resilience.ObservedFixMapping
 import horizon.observatory.resilience.PublishDecision
 import horizon.observatory.resilience.SnapshotPublishGate
@@ -480,10 +478,7 @@ class ObservatoryService : Service() {
                                 sequenceNumber = seq,
                                 ingestionMonotonicTimestampNs = ingressNs
                             )
-                            val resilienceUpdate = resilienceRuntime?.accept(stamped)
-                            if (stamped.type == ObservationType.GNSS_FIX) {
-                                publishObservedGnssFix(stamped)
-                            }
+                            val resilienceUpdate = resilienceRuntime?.acceptAndReportFix(stamped, ::publishObservedGnssFix)
                             ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
                             // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
                             withContext(NonCancellable) {
@@ -611,9 +606,8 @@ class ObservatoryService : Service() {
      * Publishes an OBSERVED_GNSS snapshot. A fix that lacks only OPTIONAL fields (for example vertical
      * accuracy) is still published, with those fields null. The raw observation is never modified.
      */
-    private fun publishObservedGnssFix(observation: RawObservation) {
-        val state = resilienceRuntime?.navigationState ?: NavigationState.FULL_GNSS
-        when (val mapped = ObservedFixMapper.map(observation, state)) {
+    private fun publishObservedGnssFix(mapped: ObservedFixMapping) {
+        when (mapped) {
             is ObservedFixMapping.Mapped -> publishSnapshot(mapped.snapshot)
             is ObservedFixMapping.Rejected -> logRejection(mapped.reason)
         }
@@ -669,6 +663,8 @@ class ObservatoryService : Service() {
                     .put("longitudeDeg", estimate.longitudeDeg)
                     .put("altitudeM", estimate.altitudeM ?: JSONObject.NULL)
                     .put("timestampMonotonicNs", estimate.timestampMonotonicNs)
+                    .put("anchorTimestampMonotonicNs", estimate.anchorTimestampMonotonicNs)
+                    .put("anchorAgeMs", (estimate.timestampMonotonicNs - estimate.anchorTimestampMonotonicNs) / 1_000_000L)
                     .put("horizontalUncertaintyM", estimate.horizontalUncertaintyM)
                     .put("verticalUncertaintyM", estimate.verticalUncertaintyM ?: JSONObject.NULL)
                     .put("navigationState", estimate.navigationState.name)
@@ -712,7 +708,8 @@ class ObservatoryService : Service() {
                     utcTimestampMs = TimestampEngine.elapsedNanosToUtcMillis(estimate.timestampMonotonicNs).takeIf { it > 0L },
                     speedMps = estimate.speedMps,
                     bearingDeg = estimate.bearingDeg,
-                    estimator = estimate.estimator
+                    estimator = estimate.estimator,
+                    anchorTimestampMonotonicNs = estimate.anchorTimestampMonotonicNs
                 )
             )
         }

@@ -13,7 +13,8 @@ sealed interface ObservedFixMapping {
 /**
  * Maps a raw GNSS_FIX observation to a publishable snapshot. The raw observation is never modified.
  *
- * Required: valid latitude/longitude, valid horizontal accuracy, source monotonic timestamp.
+ * Required: direct GNSS with explicit non-mock status, valid latitude/longitude, valid horizontal
+ * accuracy and source monotonic timestamp. The runtime applies freshness and ordering checks.
  * Everything else is optional: absent, JSON-null or invalid values become `null` -- never 0 and never
  * copied from another field (horizontal accuracy is not a vertical accuracy).
  */
@@ -28,7 +29,8 @@ object ObservedFixMapper {
         } catch (e: JSONException) {
             return ObservedFixMapping.Rejected("MALFORMED_PAYLOAD")
         }
-        val provider = payload.optString("provider", observation.provider).takeIf { it.isNotBlank() }
+        // Preserve the envelope fallback only for legacy payloads omitting the field entirely.
+        val provider = if (payload.has("provider")) payload.opt("provider") as? String else observation.provider
         val mockState = when {
             !payload.has("isMock") || payload.isNull("isMock") -> null
             payload.opt("isMock") is Boolean -> payload.optBoolean("isMock")

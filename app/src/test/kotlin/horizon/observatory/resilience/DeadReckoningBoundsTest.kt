@@ -103,6 +103,51 @@ class DeadReckoningBoundsTest {
         assertEquals(0.0, e.speedMps!!, 1e-9)
     }
     @Test fun policyIsMarkedProvisional() { assertFalse(CoastingPolicy().calibrated) }
+    @Test fun invalidPolicyCannotDisableBoundsOrShrinkUncertainty() {
+        for (invalid in listOf(-1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(maxAgeSeconds = invalid) }
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(maxHorizontalUncertaintyM = invalid) }
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(horizontalGrowthMps = invalid) }
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(verticalGrowthMps = invalid) }
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(unmodelledAccelerationMps2 = invalid) }
+            assertThrows(IllegalArgumentException::class.java) { CoastingPolicy(stationarySpeedMps = invalid) }
+        }
+    }
+
+    @Test fun finiteInputsCannotPublishOverflowedMotionOrVerticalUncertainty() {
+        assertEquals(CoastingRejection.NON_FINITE_PROJECTION, why(est(pvt(speed = Double.MAX_VALUE), 10.0)))
+        assertEquals(CoastingRejection.NON_FINITE_PROJECTION, why(est(pvt(), 2.0, accel = Double.MAX_VALUE)))
+        val vertical = DeadReckoningBridge(CoastingPolicy(verticalGrowthMps = Double.MAX_VALUE))
+        val result = vertical.estimate(BridgeInput(pvt(alt = 100.0, vu = 1.0), 2.0))
+        assertEquals(CoastingRejection.NON_FINITE_PROJECTION, why(result))
+    }
+
+    @Test fun timestampRoundTripsIntegerNanosAndNeverWraps() {
+        val elapsedNs = 8_000_000_011L
+        assertEquals(S + elapsedNs, ok(est(pvt(), elapsedNs / 1e9)).timestampMonotonicNs)
+        assertEquals(Long.MAX_VALUE, ok(est(pvt(ts = Long.MAX_VALUE - S), 1.0)).timestampMonotonicNs)
+        assertEquals(CoastingRejection.INVALID_ELAPSED_TIME, why(est(pvt(ts = Long.MAX_VALUE - S + 1), 1.0)))
+    }
+
+    @Test fun heldPositionIncludesAccelerationAndRequiresHeadingOnceMoving() {
+        val anchor = pvt(speed = 0.0, heading = null)
+        val held = ok(est(anchor, 10.0, accel = 0.05))
+        assertEquals(anchor.latitudeDeg, held.latitudeDeg, 0.0)
+        assertEquals(anchor.longitudeDeg, held.longitudeDeg, 0.0)
+        assertEquals(5.0 + 15.0 + 25.0 + 2.5, held.horizontalUncertaintyM, 1e-9)
+        assertEquals(CoastingRejection.HEADING_UNAVAILABLE_WHILE_MOVING, why(est(anchor, 10.0, accel = 2.0)))
+    }
+
+    @Test fun obliqueCourseNearBothPolesPreservesLongitudeAsWellAsDistance() {
+        // At the north pole this bearing exits on longitude 135 degrees. The starting offset
+        // is under 0.12 mm, tiny compared with 100 m of travel. Mirror across the equator.
+        for (sign in listOf(-1.0, 1.0)) {
+            val lat = sign * 89.999999999
+            val e = ok(est(pvt(lat = lat, lon = 0.0, heading = 90.0 - sign * 45.0), 10.0))
+            assertEquals(135.0, e.longitudeDeg, 0.0001)
+            assertEquals(100.0, PositionConsistencyChecker.distanceM(lat, 0.0, e.latitudeDeg, e.longitudeDeg), 0.001)
+        }
+    }
 
     // --- runtime integration ---
     private fun accel(r: ResilienceRuntime, ns: Long) = r.accept(rawObs(ObservationType.SENSOR_ACCEL, "{}", ns))
@@ -114,6 +159,7 @@ class DeadReckoningBoundsTest {
         val estimates = updates.mapNotNull { it.estimate }
         assertTrue("estimate count=${estimates.size}", estimates.size in 10..16)
         for (i in 1 until estimates.size) assertTrue(estimates[i].timestampMonotonicNs - estimates[i - 1].timestampMonotonicNs >= 1 * S)
+        assertTrue(estimates.all { it.anchorTimestampMonotonicNs == 1 * S })
         assertTrue(estimates.all { it.timestampMonotonicNs - 1 * S <= 20 * S })
         assertTrue(estimates.all { it.horizontalUncertaintyM <= 150.0 && it.estimator == CoastingPolicy.ESTIMATOR_ID })
         assertEquals(listOf(CoastingRejection.MAX_AGE_EXCEEDED), updates.mapNotNull { it.coastingRejection })

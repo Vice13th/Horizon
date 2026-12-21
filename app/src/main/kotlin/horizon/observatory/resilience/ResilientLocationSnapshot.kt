@@ -76,7 +76,9 @@ data class ResilientLocationSnapshot(
     val speedMps: Double? = null,
     val bearingDeg: Double? = null,
     /** Estimator identifier for [ResilientFixKind.SHORT_HORIZON_ESTIMATE]; null for observations. */
-    val estimator: String? = null
+    val estimator: String? = null,
+    /** Original observed fix clock for coasting. Absent in older stored records. */
+    val anchorTimestampMonotonicNs: Long? = null
 )
 
 object ResilientLocationValidator {
@@ -91,6 +93,8 @@ object ResilientLocationValidator {
         s.bearingDeg != null && (!s.bearingDeg.isFinite() || s.bearingDeg < 0.0 || s.bearingDeg >= 360.0) -> "INVALID_BEARING"
         s.timestampMonotonicNs <= 0L -> "INVALID_MONOTONIC_TIMESTAMP"
         s.utcTimestampMs != null && s.utcTimestampMs <= 0L -> "INVALID_UTC_TIMESTAMP"
+        s.anchorTimestampMonotonicNs != null && (s.fixKind != ResilientFixKind.SHORT_HORIZON_ESTIMATE ||
+            s.anchorTimestampMonotonicNs !in 1L..s.timestampMonotonicNs) -> "INVALID_ANCHOR_TIMESTAMP"
         s.provenance.isBlank() -> "MISSING_PROVENANCE"
         s.fixKind == ResilientFixKind.SHORT_HORIZON_ESTIMATE && s.estimator.isNullOrBlank() -> "MISSING_ESTIMATOR"
         else -> null
@@ -131,6 +135,7 @@ object ResilientLocationCodec {
             .put("fixKind", s.fixKind?.name ?: JSONObject.NULL)
             .put("provenance", s.provenance)
             .put("estimator", s.estimator ?: JSONObject.NULL)
+            .put("anchorTimestampMonotonicNs", s.anchorTimestampMonotonicNs ?: JSONObject.NULL)
             .toString()
     }
 
@@ -171,7 +176,8 @@ object ResilientLocationCodec {
             utcTimestampMs = optionalLong(j, "utcTimestampMs"),
             speedMps = optionalDouble(j, "speedMps"),
             bearingDeg = optionalDouble(j, "bearingDeg"),
-            estimator = optionalString(j, "estimator")
+            estimator = optionalString(j, "estimator"),
+            anchorTimestampMonotonicNs = optionalLong(j, "anchorTimestampMonotonicNs")
         )
         ResilientLocationValidator.problem(snapshot)?.let { throw CodecException("INVALID_VALUE_$it") }
         return snapshot

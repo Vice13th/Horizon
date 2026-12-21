@@ -3653,6 +3653,12 @@ private fun LogsScreen(entries: List<ObservationEntity>) {
                             "${decisionSummary.resilienceUpdateCount} resilience update events in the displayed persisted-event window.",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Text(
+                            "Dead reckoning in this window: ${decisionSummary.shortHorizonEstimateCount} short-horizon estimates, " +
+                                "${decisionSummary.coastingRejectionCount} rejection records. A state change alone does not confirm an estimate or its publication.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HorizonColors.muted
+                        )
                         decisionSummary.navigationStates.entries.joinToString(" · ") { "${it.key} ${it.value}" }
                             .takeIf(String::isNotBlank)?.let { Text("Navigation states: $it", style = MaterialTheme.typography.labelSmall) }
                         decisionSummary.interferenceStates.entries.joinToString(" · ") { "${it.key} ${it.value}" }

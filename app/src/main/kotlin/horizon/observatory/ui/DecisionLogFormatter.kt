@@ -1,5 +1,7 @@
 package horizon.observatory.ui
 
+import horizon.observatory.resilience.CoastingPolicy
+import horizon.observatory.resilience.ResilientFixKind
 import org.json.JSONObject
 
 data class DecisionLogDisplay(
@@ -10,6 +12,8 @@ data class DecisionLogDisplay(
 
 data class DecisionLogDecisionSummary(
     val resilienceUpdateCount: Int,
+    val shortHorizonEstimateCount: Int,
+    val coastingRejectionCount: Int,
     val navigationStates: Map<String, Int>,
     val interferenceStates: Map<String, Int>,
     val transitions: Map<String, Int>,
@@ -26,6 +30,8 @@ object DecisionLogFormatter {
         val trustActions = linkedMapOf<String, Int>()
         val reasonCodes = linkedMapOf<String, Int>()
         var updateCount = 0
+        var estimateCount = 0
+        var rejectionCount = 0
 
         entries.forEach { (type, rawPayloadJson) ->
             if (type != "SYSTEM_EVENT") return@forEach
@@ -33,6 +39,8 @@ object DecisionLogFormatter {
             if (payload.optString("event") != "RESILIENCE_UPDATE") return@forEach
             val details = payload.optJSONObject("details") ?: return@forEach
             updateCount += 1
+            if (details.shortHorizonEstimate() != null) estimateCount += 1
+            if (details.coastingRejection() != null) rejectionCount += 1
             details.optString("navigationState").takeIf(String::isNotBlank)?.let {
                 navigationStates.increment(it)
             }
@@ -63,6 +71,8 @@ object DecisionLogFormatter {
 
         return DecisionLogDecisionSummary(
             resilienceUpdateCount = updateCount,
+            shortHorizonEstimateCount = estimateCount,
+            coastingRejectionCount = rejectionCount,
             navigationStates = navigationStates.toSortedMap(),
             interferenceStates = interferenceStates.toSortedMap(),
             transitions = transitions.toSortedMap(),
@@ -83,7 +93,7 @@ object DecisionLogFormatter {
 
         val event = payload?.optString("event")?.takeIf(String::isNotBlank) ?: type
         val details = payload?.optJSONObject("details")
-        if (event != "RESILIENCE_UPDATE" || details == null) {
+        if (type != "SYSTEM_EVENT" || event != "RESILIENCE_UPDATE" || details == null) {
             return DecisionLogDisplay(
                 title = event,
                 summary = "Persisted event; no structured decision summary is available."
@@ -94,6 +104,18 @@ object DecisionLogFormatter {
             details.optString("navigationState").takeIf(String::isNotBlank)?.let { add("Navigation: $it") }
             details.optString("interferenceState").takeIf(String::isNotBlank)?.let { add("Interference: $it") }
             details.optString("provenance").takeIf(String::isNotBlank)?.let { add("Provenance: $it") }
+            details.shortHorizonEstimate()?.let { estimate ->
+                // The event records a candidate before the separate snapshot publication gate.
+                add("Short-horizon estimate recorded")
+                if (estimate.opt("estimator") == CoastingPolicy.ESTIMATOR_ID) {
+                    add("Dead reckoning by constant velocity (provisional, no IMU integration)")
+                }
+                (estimate.opt("anchorAgeMs") as? Number)?.toLong()?.takeIf { it >= 0L }
+                    ?.let { add("Time since source fix: $it ms") }
+                (estimate.opt("horizontalUncertaintyM") as? Number)?.toDouble()
+                    ?.takeIf { it.isFinite() && it >= 0.0 }
+                    ?.let { add("Reported horizontal uncertainty: $it m") }
+            }
             details.opt("interferenceScore")
                 ?.takeIf { it is Number && it.toDouble().isFinite() }
                 ?.let { add("Interference score: ${it as Number}") }
@@ -128,12 +150,19 @@ object DecisionLogFormatter {
                     add("Trust decision $action — $reasonText")
                 }
             }
-            details.optString("coastingRejection").takeIf(String::isNotBlank)?.let {
+            details.coastingRejection()?.let {
                 add("Estimate withheld: $it")
             }
         }
         return DecisionLogDisplay(event, summary.joinToString(" · "), reasons)
     }
+
+    // State and transition rows can exist without a new estimate. Never infer one from provenance.
+    private fun JSONObject.shortHorizonEstimate(): JSONObject? =
+        optJSONObject("estimate")?.takeIf { it.opt("fixKind") == ResilientFixKind.SHORT_HORIZON_ESTIMATE.name }
+
+    private fun JSONObject.coastingRejection(): String? =
+        (opt("coastingRejection") as? String)?.takeIf(String::isNotBlank)
 
     private fun MutableMap<String, Int>.increment(key: String) {
         this[key] = (this[key] ?: 0) + 1

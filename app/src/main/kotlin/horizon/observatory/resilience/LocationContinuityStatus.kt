@@ -43,7 +43,8 @@ object ContinuityUiReducer {
             ContinuityServiceStatus.STOPPED ->
                 if ((i.msSinceRequest ?: Long.MAX_VALUE) < START_GRACE_MS) ContinuityUiState.STARTING else ContinuityUiState.FAILED
             ContinuityServiceStatus.ACTIVE -> when (i.service.navigationState) {
-                null, NavigationState.FULL_GNSS -> ContinuityUiState.ACTIVE
+                null -> ContinuityUiState.STARTING
+                NavigationState.FULL_GNSS -> ContinuityUiState.ACTIVE
                 else -> ContinuityUiState.DEGRADED // includes RECOVERY: GNSS is back but not yet trusted
             }
             ContinuityServiceStatus.STOPPING -> ContinuityUiState.STOPPING

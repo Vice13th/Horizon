@@ -5,6 +5,52 @@ import org.junit.Test
 
 class DecisionLogFormatterTest {
     @Test
+    fun distinguishesRecordedEstimatesFromCoastingStateAndWithheldEvents() {
+        val candidate = """{"event":"RESILIENCE_UPDATE","details":{
+            "navigationState":"COASTING_ESTIMATE","sourceSequenceNumber":999,
+            "estimate":{"fixKind":"SHORT_HORIZON_ESTIMATE","horizontalUncertaintyM":12.5,"anchorAgeMs":7200,
+            "estimator":"CONSTANT_VELOCITY_COASTING_V1_PROVISIONAL",
+            "provenance":"DEAD_RECKONED_FROM_LAST_TRUSTED_PVT",
+            "latitudeDeg":37.4,"longitudeDeg":-122.1,"bearingDeg":156.2,"speedMps":2.7}}}"""
+        val state = """{"event":"RESILIENCE_UPDATE","details":{"navigationState":"COASTING_ESTIMATE"}}"""
+        val rejected = """{"event":"RESILIENCE_UPDATE","details":{"coastingRejection":"MAX_AGE_EXCEEDED"}}"""
+        val summary = DecisionLogFormatter.summarize(
+            listOf(
+                "SYSTEM_EVENT" to candidate, "SYSTEM_EVENT" to state,
+                "SYSTEM_EVENT" to rejected, "ERROR_EVENT" to candidate
+            )
+        )
+        assertEquals(3, summary.resilienceUpdateCount)
+        assertEquals(2, summary.navigationStates["COASTING_ESTIMATE"])
+        assertEquals(1, summary.shortHorizonEstimateCount)
+        assertEquals(1, summary.coastingRejectionCount)
+        val rendered = DecisionLogFormatter.format("SYSTEM_EVENT", candidate).summary
+        assertEquals(true, rendered.contains("Short-horizon estimate recorded"))
+        assertEquals(true, rendered.contains("constant velocity (provisional, no IMU integration)"))
+        assertEquals(true, rendered.contains("Reported horizontal uncertainty: 12.5 m"))
+        assertEquals(true, rendered.contains("Time since source fix: 7200 ms"))
+        listOf("999", "37.4", "-122.1", "156.2", "2.7", "published").forEach {
+            assertEquals(false, rendered.contains(it))
+        }
+        assertEquals("Navigation: COASTING_ESTIMATE", DecisionLogFormatter.format("SYSTEM_EVENT", state).summary)
+        assertEquals(listOf("Estimate withheld: MAX_AGE_EXCEEDED"), DecisionLogFormatter.format("SYSTEM_EVENT", rejected).reasons)
+    }
+
+    @Test
+    fun ignoresUnknownEstimatorTextAndInvalidUncertaintyOrRejection() {
+        val unknown = """{"event":"RESILIENCE_UPDATE","details":{"coastingRejection":null,
+            "estimate":{"fixKind":"SHORT_HORIZON_ESTIMATE","estimator":"sensitive-source",
+            "horizontalUncertaintyM":-1}}}"""
+        val observed = """{"event":"RESILIENCE_UPDATE","details":{"estimate":{"fixKind":"OBSERVED_GNSS"}}}"""
+        val display = DecisionLogFormatter.format("SYSTEM_EVENT", unknown)
+        assertEquals("Short-horizon estimate recorded", display.summary)
+        assertEquals(emptyList<String>(), display.reasons)
+        val summary = DecisionLogFormatter.summarize(listOf("SYSTEM_EVENT" to unknown, "SYSTEM_EVENT" to observed))
+        assertEquals(1, summary.shortHorizonEstimateCount)
+        assertEquals(0, summary.coastingRejectionCount)
+    }
+
+    @Test
     fun aggregatesPersistedStateTrustAndReasonCountsWithoutUsingRawIdentifiers() {
         val entries = buildList {
             repeat(32) {

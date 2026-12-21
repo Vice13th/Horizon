@@ -138,6 +138,20 @@ class ResilienceFusionTest {
         assertEquals(InterferenceState.UNKNOWN, update!!.interferenceState)
     }
 
+    @Test fun statusAndImuBeforeFirstFix_doNotClaimFullGnssOrGenerateEstimates() {
+        val r = ResilienceRuntime()
+        assertEquals(NavigationState.PARTIAL_GNSS, r.navigationState)
+        for (i in 1..10) {
+            val updates = listOfNotNull(accel(r, i * S), status(r, i * S + 1))
+            assertTrue(updates.all { it.navigationState == NavigationState.PARTIAL_GNSS && it.estimate == null })
+            assertNull(r.debugLastValidPvtNs)
+            assertEquals(NavigationState.PARTIAL_GNSS, r.navigationState)
+        }
+        fix(r, 11 * S)
+        status(r, 12 * S)
+        assertEquals(NavigationState.FULL_GNSS, r.navigationState)
+    }
+
     @Test fun duplicateEvents_doNotCauseStateOscillation() {
         val r = ResilienceRuntime()
         fix(r, 1 * S)
