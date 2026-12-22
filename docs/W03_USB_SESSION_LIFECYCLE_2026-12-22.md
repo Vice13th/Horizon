@@ -1,0 +1,11 @@
+# USB session navigation lifecycle increment — 2026-12-22
+
+Scope: address the reported app behavior that leaving the Microcontroller section stops the controller while Wi-Fi association remains. This is a **USB-only** lifecycle change; it does not implement W02–W04 wireless transports, authenticated pairing, background foreground-service operation, or the W01 independent-power gate.
+
+Before: `MicrocontrollerControlScreen` created `MicrocontrollerController` in its own `rememberCoroutineScope` and closed it via `DisposableEffect` when the screen left composition. After: `MainActivity` lazily owns `MicrocontrollerSession` and passes its controller to the More/Microcontroller section. Navigation away no longer closes the session. Explicit DISCONNECT still calls `MicrocontrollerController.disconnect()`; activity destruction closes the controller, USB transport, and owned coroutine scope. The screen still refreshes USB devices on entry, but refresh no longer overwrites the active connection status; a focused fake-transport test covers refresh/re-entry, absence of duplicate HELLO, continued PING, and explicit disconnect. No auto-connect and no implicit wireless command path.
+
+Source paths: `app/src/main/kotlin/horizon/observatory/acquisition/microcontroller/MicrocontrollerSession.kt`, `app/src/main/kotlin/horizon/observatory/ui/MainActivity.kt`, and `app/src/main/kotlin/horizon/observatory/ui/MicrocontrollerControlScreen.kt`.
+
+Validation: focused microcontroller plus GNSS unit tests passed (69 tests, zero failures/skips). Full `:app:testPrimaryDebugUnitTest :app:lintPrimaryDebug :app:assemblePrimaryDebug --offline` passed: 819 unit tests, 3 skipped, zero failures/errors; lint reported 42 warnings and 4 hints, zero errors. This newly assembled debug APK is **not** the previously handset-verified release image and was not installed or published.
+
+Limitations: USB physically unplugged, OS permission revoke, process death, screen-off and activity recreation require physical tests; this change does **not** guarantee the session survives activity destruction or that the board continues inference when Android is not connected. No APK installed or released. The production requirement to operate across sections using Wi-Fi/BLE remains W02–W04 plus W05 HIL, not this USB-only increment.

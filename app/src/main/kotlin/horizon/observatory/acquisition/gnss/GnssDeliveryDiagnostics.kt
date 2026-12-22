@@ -7,11 +7,19 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Counts source-side callback activity and channel-delivery results. Each row is accounted independently;
+ * Counts source-side callback activity and bounded channel-delivery results. Each row is accounted independently;
  * a single measurements callback can produce one clock row and N raw-measurement rows.
  */
 internal class GnssDeliveryDiagnostics {
     enum class FailureReason { CHANNEL_FULL, CHANNEL_CLOSED }
+    enum class TimingInterpretation {
+        PROCESSING_DELAY_OR_BACKPRESSURE_OBSERVED,
+        RECEIVER_TO_CALLBACK_DELAY_OBSERVED,
+        CHANNEL_BACKPRESSURE_OBSERVED,
+        NO_CALLBACKS_CAUSE_UNKNOWN,
+        RECEIVER_TIME_UNAVAILABLE,
+        NO_DELAY_OBSERVED_RF_UNDETERMINED
+    }
 
     data class TypeSnapshot(
         val attempted: Long,
@@ -57,6 +65,17 @@ internal class GnssDeliveryDiagnostics {
     private val navigationCallbacks = AtomicLong()
     private val antennaCallbacks = AtomicLong()
     private val initialAntennaRows = AtomicLong()
+    private val lastMeasurementsCallbackNs = AtomicLong()
+    private val lastStatusCallbackNs = AtomicLong()
+    private val lastNavigationCallbackNs = AtomicLong()
+    private val lastAntennaCallbackNs = AtomicLong()
+    private val receiverTimestampCallbacks = AtomicLong()
+    private val receiverTimestampUnavailableCallbacks = AtomicLong()
+    private val delayedReceiverCallbacks = AtomicLong()
+    private val maxReceiverToCallbackDelayNs = AtomicLong()
+    private val invalidReceiverTimestampCallbacks = AtomicLong()
+    private val lastReceiverSourceNs = AtomicLong()
+    private val firstMeasurementsCallbackNs = AtomicLong()
     private val state = AtomicReference("RECORDING")
 
     /** Called only after the prior session's GNSS source jobs have stopped. */
@@ -77,18 +96,59 @@ internal class GnssDeliveryDiagnostics {
         navigationCallbacks.set(0L)
         antennaCallbacks.set(0L)
         initialAntennaRows.set(0L)
+        lastMeasurementsCallbackNs.set(0L)
+        lastStatusCallbackNs.set(0L)
+        lastNavigationCallbackNs.set(0L)
+        lastAntennaCallbackNs.set(0L)
+        receiverTimestampCallbacks.set(0L)
+        receiverTimestampUnavailableCallbacks.set(0L)
+        delayedReceiverCallbacks.set(0L)
+        maxReceiverToCallbackDelayNs.set(0L)
+        invalidReceiverTimestampCallbacks.set(0L)
+        lastReceiverSourceNs.set(0L)
+        firstMeasurementsCallbackNs.set(0L)
         state.set("RECORDING")
     }
 
-    fun onMeasurementsCallback(measurements: Int) {
+    fun onMeasurementsCallback(measurements: Int, callbackElapsedNs: Long = 0L) {
         measurementCallbacks.incrementAndGet()
         measurementCount.addAndGet(measurements.toLong())
+        if (callbackElapsedNs > 0L) {
+            firstMeasurementsCallbackNs.compareAndSet(0L, callbackElapsedNs)
+            lastMeasurementsCallbackNs.accumulateAndGet(callbackElapsedNs, ::maxOf)
+        }
     }
 
-    fun onStatusCallback() { statusCallbacks.incrementAndGet() }
-    fun onNavigationCallback() { navigationCallbacks.incrementAndGet() }
-    fun onAntennaCallback(rows: Int) { antennaCallbacks.incrementAndGet() }
+    fun onStatusCallback(callbackElapsedNs: Long = 0L) {
+        statusCallbacks.incrementAndGet()
+        if (callbackElapsedNs > 0L) lastStatusCallbackNs.accumulateAndGet(callbackElapsedNs, ::maxOf)
+    }
+    fun onNavigationCallback(callbackElapsedNs: Long = 0L) {
+        navigationCallbacks.incrementAndGet()
+        if (callbackElapsedNs > 0L) lastNavigationCallbackNs.accumulateAndGet(callbackElapsedNs, ::maxOf)
+    }
+    fun onAntennaCallback(rows: Int, callbackElapsedNs: Long = 0L) {
+        antennaCallbacks.incrementAndGet()
+        if (callbackElapsedNs > 0L) lastAntennaCallbackNs.accumulateAndGet(callbackElapsedNs, ::maxOf)
+    }
     fun onInitialAntennaRows(rows: Int) { initialAntennaRows.addAndGet(rows.toLong()) }
+
+    fun onMeasurementSourceTimestamp(timestamp: GnssEventTimestamp, callbackElapsedNs: Long) {
+        if (timestamp.source != "GNSS_CLOCK_ELAPSED_REALTIME") {
+            receiverTimestampUnavailableCallbacks.incrementAndGet()
+            return
+        }
+        // Same-boot monotonic values only. A future/invalid receiver stamp is not a delay.
+        if (timestamp.elapsedRealtimeNanos <= 0L || callbackElapsedNs < timestamp.elapsedRealtimeNanos) {
+            invalidReceiverTimestampCallbacks.incrementAndGet()
+            return
+        }
+        receiverTimestampCallbacks.incrementAndGet()
+        lastReceiverSourceNs.accumulateAndGet(timestamp.elapsedRealtimeNanos, ::maxOf)
+        val delay = callbackElapsedNs - timestamp.elapsedRealtimeNanos
+        maxReceiverToCallbackDelayNs.accumulateAndGet(delay, ::maxOf)
+        if (delay >= PROCESSING_DELAY_THRESHOLD_NS) delayedReceiverCallbacks.incrementAndGet()
+    }
 
     fun recordDelivery(type: ObservationType, success: Boolean, reason: FailureReason? = null) {
         val counter = types.getValue(type)
@@ -136,7 +196,7 @@ internal class GnssDeliveryDiagnostics {
         val currentState = state.get()
         val countsComplete = currentState == "FINALIZED"
         return JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
             .put("state", currentState)
             .put("countsComplete", countsComplete)
             .put("callbackCounts", JSONObject()
@@ -147,10 +207,49 @@ internal class GnssDeliveryDiagnostics {
                 .put("gnssAntennaCallbacks", antennaCallbacks.get())
                 .put("initialAntennaRows", initialAntennaRows.get()))
             .put("deliveryByObservationType", perType)
+            .put("timing", JSONObject()
+                .put("clockDomain", "ANDROID_ELAPSED_REALTIME_NANOS_SAME_BOOT")
+                .put("firstMeasurementsCallbackNs", nullableTimestamp(firstMeasurementsCallbackNs.get()))
+                .put("lastMeasurementsCallbackNs", nullableTimestamp(lastMeasurementsCallbackNs.get()))
+                .put("lastReceiverSourceNs", nullableTimestamp(lastReceiverSourceNs.get()))
+                .put("lastStatusCallbackNs", nullableTimestamp(lastStatusCallbackNs.get()))
+                .put("lastNavigationCallbackNs", nullableTimestamp(lastNavigationCallbackNs.get()))
+                .put("lastAntennaCallbackNs", nullableTimestamp(lastAntennaCallbackNs.get()))
+                .put("receiverTimestampCallbacks", receiverTimestampCallbacks.get())
+                .put("receiverTimestampUnavailableCallbacks", receiverTimestampUnavailableCallbacks.get())
+                .put("invalidReceiverTimestampCallbacks", invalidReceiverTimestampCallbacks.get())
+                .put("receiverToCallbackDelayAtLeast5s", delayedReceiverCallbacks.get())
+                .put("maxReceiverToCallbackDelayNs", maxReceiverToCallbackDelayNs.get())
+                .put("interpretation", classifyTiming(
+                    measurementCallbacks.get(),
+                    receiverTimestampCallbacks.get(),
+                    delayedReceiverCallbacks.get(),
+                    types.values.sumOf { it.full.get() }
+                ).name))
             .put("invariantsHold", valid)
     }
 
     companion object {
+        private const val PROCESSING_DELAY_THRESHOLD_NS = 5_000_000_000L
+
+        private fun nullableTimestamp(value: Long): Any = if (value > 0L) value else JSONObject.NULL
+
+        /** Never infer RF loss from absence of callbacks: platform scheduling and receiver state are unknown. */
+        fun classifyTiming(
+            measurementCallbacks: Long,
+            receiverTimestampCallbacks: Long,
+            delayedReceiverCallbacks: Long,
+            channelFullDrops: Long
+        ): TimingInterpretation = when {
+            channelFullDrops > 0L && delayedReceiverCallbacks > 0L ->
+                TimingInterpretation.PROCESSING_DELAY_OR_BACKPRESSURE_OBSERVED
+            channelFullDrops > 0L -> TimingInterpretation.CHANNEL_BACKPRESSURE_OBSERVED
+            delayedReceiverCallbacks > 0L -> TimingInterpretation.RECEIVER_TO_CALLBACK_DELAY_OBSERVED
+            measurementCallbacks == 0L -> TimingInterpretation.NO_CALLBACKS_CAUSE_UNKNOWN
+            receiverTimestampCallbacks == 0L -> TimingInterpretation.RECEIVER_TIME_UNAVAILABLE
+            else -> TimingInterpretation.NO_DELAY_OBSERVED_RF_UNDETERMINED
+        }
+
         fun classifyFailure(isClosed: Boolean): FailureReason =
             if (isClosed) FailureReason.CHANNEL_CLOSED else FailureReason.CHANNEL_FULL
     }

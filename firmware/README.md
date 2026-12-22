@@ -6,7 +6,7 @@ This directory contains two separate embedded targets. They are not interchangea
 
 Path: `esp32-horizon-coprocessor/`
 
-The current ESP32 sketch is a serial health/capability coprocessor. It does not yet expose a general peripheral-control command API.
+The current ESP32 sketch is a serial health/capability coprocessor with an embedded INT8 XOR inference fixture. It does not yet expose a general peripheral-control command API.
 
 ### Runtime behavior
 
@@ -16,8 +16,27 @@ The current ESP32 sketch is a serial health/capability coprocessor. It does not 
 - On `HELLO`: reset command sequence state and return `CAPABILITIES`.
 - On `PING`: return `PONG` with the request payload.
 - Periodically: emit a `HEARTBEAT` containing uptime, AP station count, free heap and minimum free heap.
-- On `COMMAND`: return an error. Generic peripheral commands are intentionally disabled in this milestone.
+- On `COMMAND` accept only the two read-only HNN8 payloads below. Other commands return an error.
 - Unsupported message types and duplicate/stale sequence values are rejected.
+
+### HMNE fixture on firmware 1.2
+
+The independent seed-1 HNN8 v1 test model is compiled into `HmnXor.h`. Its two signed inputs feed eight hidden units and one signed output logit. XOR uses 0 and 127 for binary inputs. This build provides inference only. It has no dynamic loader, training, GNSS correction or neural Android client.
+
+At boot the board calculates the CRC32 over all 65,536 signed INT8 pairs in y-major order, x varying fastest. Each raw logit contributes four little-endian bytes. The expected value from `acc_grid_seed1.bin` is `0x3eb912d8`. A mismatch disables inference. This is a numerical regression check only.
+
+| COMMAND payload | ACK payload |
+|---|---|
+| ASCII `HNN8` | Echo, one-byte self-test pass flag, uint32 LE grid CRC |
+| ASCII `HNN8` plus two signed bytes x,y | Echo including x,y, int32 LE logit, class byte (1 for nonnegative) |
+
+HELLO begins a session. Increment the sequence per request. Error 2 rejects unsupported commands, error 4 indicates a failed model self-test. A local test using pyserial and the reviewed HMNE probe codec can run from the Android repository root with the board attached on COM10.
+
+```powershell
+python -IB firmware/tests/host/verify_hmne.py --port COM10 --hmne ..\HORIZON-Micro-Neural-Engine-HMNE
+```
+
+Keep local Wi-Fi headers, firmware binaries and flash backups private. Use the existing 4 MiB default partition layout for this device.
 
 ### Protocol
 

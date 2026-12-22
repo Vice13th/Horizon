@@ -87,6 +87,7 @@ The archive contains:
 - `integrity_audit.json`
 - `capabilities.json` and `permissions.json`
 - `gnss_domain_snapshot.json`
+- `gnss_observed_diagnostics.json`
 - `satellite_evidence.csv`
 - `gnss_antenna_evidence.json`
 - `checksums.sha256`
@@ -95,6 +96,10 @@ The archive contains:
 The readback verifier checks the expected archive members, member checksums, manifest/session identity, JSON/CSV/SQLite observation counts, session diagnostics consistency and required non-empty outputs. The exported SQLite database is opened read-only for verification.
 
 The archive is not accepted merely because a ZIP file exists. It must pass CRC checks, member hashes, SQLite `PRAGMA integrity_check`, and the observation count/sequence-range checks.
+
+`gnss_observed_diagnostics.json` is a session-export-only summary of persisted `GNSS_STATUS` identity observations and `GNSS_NAVIGATION_MESSAGE` callback payload telemetry. It labels all evidence as observed and diagnostic-only, preserves raw constellation/SVID values and mapping states (including unknown identities), and does not modify the primary observation payloads. Its presence does not establish callback or storage completeness, navigation authentication or frame completeness, nor PVT suitability or position accuracy/integrity.
+
+Navigation telemetry is accumulated while the export's ordered observation pages are read. The accumulator retains per-session/type/SVID counters, observed word-type sets, decode-reason counts and timestamp extrema/counts; it does not retain navigation payload rows. The reported counts and arrival rates therefore summarize persisted rows without constructing a session-sized navigation-record list.
 
 ## 6. Target-device evidence
 

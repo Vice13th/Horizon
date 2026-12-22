@@ -111,7 +111,6 @@ import horizon.observatory.analysis.SessionAnalysisExecutionStatePolicy
 import horizon.observatory.analysis.SessionObservationSnapshot
 import horizon.observatory.analysis.SessionAnalysisResult
 import horizon.observatory.analysis.PanelScopePolicy
-import horizon.observatory.domain.gnss.SatelliteEvidenceFreshness
 import horizon.observatory.analysis.SessionAnalysisEngine
 import horizon.observatory.analysis.fusion.FusionEngineActivationPolicy
 import horizon.observatory.analysis.fusion.FusionPrimaryProcessingEnvelope
@@ -130,8 +129,9 @@ import horizon.observatory.analysis.integrity.GnssCarrierBand
 import horizon.observatory.analysis.integrity.agcPlotPoints
 import horizon.observatory.astronomy.orientation.ControllableOrientationSource
 import horizon.observatory.domain.gnss.GnssDomainSnapshot
+import horizon.observatory.domain.gnss.SatelliteEvidenceFreshness
 import horizon.observatory.domain.gnss.SatelliteEvidence
-import horizon.observatory.domain.gnss.SatelliteEvidenceMatch
+import horizon.observatory.ui.gnss.ObservedSatelliteStatusModel
 import horizon.observatory.storage.entity.ObservationEntity
 import horizon.observatory.storage.entity.SessionEntity
 import horizon.observatory.live.LiveObservationSignal
@@ -150,6 +150,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import org.json.JSONObject
 import java.io.FileInputStream
 import java.text.SimpleDateFormat
@@ -164,11 +165,19 @@ private const val LIVE_UI_REFRESH_PERIOD_MS = 500L
 private const val ABOUT_SECTION = 13
 private const val GUIDE_SECTION = 14
 private const val PERMISSIONS_SECTION = 15
-private const val NEURAL_LAB_SECTION = 16
 private const val MICROCONTROLLER_MENU_ITEM = -100
 private const val RETIRED_SECTION_ID = 19
 
 class MainActivity : ComponentActivity() {
+    // An explicit USB connection outlives navigation, but not the activity that owns its UI.
+    private val microcontrollerSession = lazy {
+        horizon.observatory.acquisition.microcontroller.MicrocontrollerSession(applicationContext)
+    }
+
+    override fun onDestroy() {
+        if (microcontrollerSession.isInitialized()) microcontrollerSession.value.close()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -212,25 +221,6 @@ class MainActivity : ComponentActivity() {
         var message by rememberSaveable { mutableStateOf("Ready") }
         val continuitySnapshot by horizon.observatory.resilience.ContinuityStatusHub.state.collectAsStateWithLifecycle()
         val navigationOverlayEnabled = continuitySnapshot.overlayVisible
-        var automaticAssistanceRefreshEnabled by rememberSaveable { mutableStateOf(false) }
-        var assistanceRequestStatus by rememberSaveable { mutableStateOf("Loading persisted PSDS request state...") }
-        var assistanceRequestInProgress by rememberSaveable { mutableStateOf(false) }
-        var lastAssistanceAttemptUtcMs by rememberSaveable { mutableStateOf<Long?>(null) }
-        LaunchedEffect(Unit) {
-            val persistedAttempt = withContext(Dispatchers.IO) {
-                runCatching {
-                    horizon.observatory.acquisition.gnss.AssistedDataCommandController(applicationContext)
-                        .lastAttemptUtcMs()
-                }
-            }
-            lastAssistanceAttemptUtcMs = persistedAttempt.getOrNull()
-            assistanceRequestStatus = when {
-                persistedAttempt.isFailure -> "Persisted PSDS policy state is unavailable; new requests will be withheld if it cannot be read."
-                lastAssistanceAttemptUtcMs == null -> "No PSDS request recorded by this app."
-                else -> "Last persisted PSDS provider attempt: ${formatUtc(lastAssistanceAttemptUtcMs!!)}."
-            }
-        }
-        var autoAssistanceAttemptedSessionId by rememberSaveable { mutableStateOf<String?>(null) }
         val sessions by container.sessionRepository.observeAllSessions().collectAsStateWithLifecycle(emptyList())
         var selectedSessionId by rememberSaveable { mutableStateOf<String?>(null) }
         val selectedSessionForExport = sessions.firstOrNull { it.sessionId == selectedSessionId } ?: sessions.firstOrNull()
@@ -264,6 +254,12 @@ class MainActivity : ComponentActivity() {
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
         val currentSession = latest
+        val recentLogEventsFlow = remember(currentSession?.sessionId) {
+            currentSession?.sessionId?.let {
+                container.sessionRepository.observeRecentLogEvents(it, PanelScopePolicy.LOG_HISTORY_ROW_LIMIT)
+            } ?: flowOf(emptyList())
+        }
+        val recentLogEvents by recentLogEventsFlow.collectAsStateWithLifecycle(emptyList())
         val latestIsActive = currentSession?.lifecycleState == "RECORDING" || currentSession?.lifecycleState == "STOPPING"
         var observationSnapshot by remember(currentSession?.sessionId) {
             mutableStateOf<SessionObservationSnapshot?>(null)
@@ -474,62 +470,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         val uiScope = androidx.compose.runtime.rememberCoroutineScope()
-
-        fun dispatchPsdsRequest(
-            trigger: String,
-            attemptedAtUtcMs: Long = System.currentTimeMillis()
-        ): Boolean {
-            if (assistanceRequestInProgress) {
-                assistanceRequestStatus = "A PSDS provider request is already in progress; duplicate request ignored."
-                return false
-            }
-            assistanceRequestInProgress = true
-            assistanceRequestStatus = "$trigger REQUEST QUEUED — provider response pending; completion is not observable."
-            uiScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        horizon.observatory.acquisition.gnss.AssistedDataCommandController(applicationContext)
-                            .requestPsdsInjection(attemptedAtUtcMs)
-                    }
-                }.onSuccess { result ->
-                    assistanceRequestStatus = "$trigger ${result.status}: ${result.detail}"
-                    when (result.status) {
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.REQUEST_ATTEMPTED_UNVERIFIED,
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.COMMAND_EXCEPTION ->
-                            lastAssistanceAttemptUtcMs = result.attemptedAtUtcMs
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.COOLDOWN_ACTIVE ->
-                            lastAssistanceAttemptUtcMs = result.lastProviderAttemptUtcMs
-                        else -> Unit
-                    }
-                    runCatching { recordAssistanceRequestForAudit(result) }
-                        .onFailure { auditFailure ->
-                            assistanceRequestStatus += " · audit event could not be persisted: ${auditFailure.message ?: auditFailure}"
-                        }
-                    message = when (result.status) {
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.REQUEST_ATTEMPTED_UNVERIFIED,
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.COMMAND_EXCEPTION ->
-                            "PSDS provider command attempted; download/use remains unverified."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.COOLDOWN_ACTIVE ->
-                            "PSDS request withheld by the persistent cooldown."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.POLICY_STORAGE_FAILED ->
-                            "PSDS request withheld because cooldown state could not be verified."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.PERMISSION_DENIED ->
-                            "PSDS request not sent: required permission was denied."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.PROVIDER_DISABLED ->
-                            "PSDS request not sent: GPS provider is disabled."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.PROVIDER_UNAVAILABLE ->
-                            "PSDS request not sent: GPS provider is unavailable."
-                        horizon.observatory.acquisition.gnss.AssistedDataRequestStatus.NOT_REQUESTED ->
-                            "No PSDS provider command was attempted."
-                    }
-                }.onFailure { failure ->
-                    assistanceRequestStatus = "$trigger DISPATCH_FAILED: ${failure.message ?: failure}; no provider completion is implied."
-                    message = "PSDS provider request dispatch failed."
-                }
-                assistanceRequestInProgress = false
-            }
-            return true
-        }
 
         var exportStatus by rememberSaveable { mutableStateOf("No export package generated yet.") }
         var exportPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -905,20 +845,6 @@ class MainActivity : ComponentActivity() {
                                             val intent = Intent(this@MainActivity, ObservatoryService::class.java)
                                                 .setAction(ObservatoryService.ACTION_START)
                                             ContextCompat.startForegroundService(this@MainActivity, intent)
-                                            val nowUtcMs = System.currentTimeMillis()
-                                            val activeSessionId = currentSession?.sessionId
-                                            if (horizon.observatory.acquisition.gnss.AssistedDataRequestPolicy.mayAutoRequest(
-                                                    enabledByUser = automaticAssistanceRefreshEnabled,
-                                                    isUserInitiatedRecordingStart = true,
-                                                    alreadyAttemptedForSession = activeSessionId != null && autoAssistanceAttemptedSessionId == activeSessionId,
-                                                    nowUtcMs = nowUtcMs,
-                                                    lastAttemptUtcMs = lastAssistanceAttemptUtcMs
-                                                )
-                                            ) {
-                                                if (dispatchPsdsRequest("AUTO", nowUtcMs)) {
-                                                    autoAssistanceAttemptedSessionId = activeSessionId ?: "START_REQUESTED_${nowUtcMs}"
-                                                }
-                                            }
                                             message = if (currentSession?.lifecycleState == "RECORDING" ||
                                                 currentSession?.lifecycleState == "STOPPING"
                                             ) "Observation recovery/start requested."
@@ -951,7 +877,7 @@ class MainActivity : ComponentActivity() {
                         orientationSource = container.deviceOrientationSource,
                         declinationProvider = container.magneticDeclinationProvider,
                         isLive = latestIsActive,
-                        observedSky = observedSky
+                        observedSky = observedSky,
                     )
                     2 -> SessionScreen(
                         sessions = sessions,
@@ -967,6 +893,7 @@ class MainActivity : ComponentActivity() {
                     )
                     4 -> MoreScreen(
                         onNavigate = { navigateToSection(it) },
+                        microcontrollerController = microcontrollerSession.value.controller,
                         hasCompletedSession = exportSession != null || sessions.any { it.lifecycleState == "COMPLETED" || it.lifecycleState == "CRASH_CLOSED" }
                     )
                     5 -> CellularScreen(observations, analysis)
@@ -1104,18 +1031,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
-                    10 -> LogsScreen(observations)
+                    10 -> LogsScreen(recentLogEvents)
                     11 -> AntennaScreen(analysis.gnssDomain, observations.size)
-                    NEURAL_LAB_SECTION -> horizon.neurallab.ui.NeuralLabScreen(
-                        isImporting = neuralLabImporting,
-                        summary = neuralLabImportSummary,
-                        errorMessage = neuralLabImportError,
-                        onImport = {
-                            importGnssLoggerLauncher.launch(
-                                arrayOf("text/csv", "text/plain", "application/vnd.ms-excel")
-                            )
-                        }
-                    )
                     AppSectionRegistry.ENGINE_HUB -> {
                         EngineControlCenterScreen(
                             sessionActive = latestIsActive,
@@ -1145,7 +1062,7 @@ class MainActivity : ComponentActivity() {
                         container = container,
                         onBackToScience = { navigateToSection(AppSectionRegistry.SCIENCE) }
                     )
-                    12 -> FusionLabScreen(
+                    AppSectionRegistry.FUSION, AppSectionRegistry.NEURAL_LAB -> FusionLabScreen(
                         primaryEnvelope = primaryEnvelopeForFusionUi,
                         emptySnapshot = emptyFusionSnapshot,
                         analysisRefreshing = analysisExecutionState == SessionAnalysisExecutionState.QUEUED ||
@@ -1193,6 +1110,14 @@ class MainActivity : ComponentActivity() {
                         bleScanPermissionGranted = bleScanPermissionGranted,
                         navigationOverlayEnabled = navigationOverlayEnabled,
                         continuityActive = continuitySnapshot.status == horizon.observatory.resilience.ContinuityServiceStatus.ACTIVE,
+                        neuralLabImporting = neuralLabImporting,
+                        neuralLabImportSummary = neuralLabImportSummary,
+                        neuralLabImportError = neuralLabImportError,
+                        onImportGnssLogger = {
+                            importGnssLoggerLauncher.launch(
+                                arrayOf("text/csv", "text/plain", "application/vnd.ms-excel")
+                            )
+                        },
                         onToggleNavigationOverlay = { enabled ->
                             val continuityRequested = horizon.observatory.resilience.EmergencyNavigationController(this@MainActivity).enabled
                             if (enabled && !continuityRequested) {
@@ -1213,19 +1138,6 @@ class MainActivity : ComponentActivity() {
                                 )
                                 message = if (enabled) "Navigation status overlay requested." else "Navigation status overlay disabled."
                             }
-                        },
-                        automaticAssistanceRefreshEnabled = automaticAssistanceRefreshEnabled,
-                        assistanceRequestStatus = assistanceRequestStatus,
-                        assistanceRequestInProgress = assistanceRequestInProgress,
-                        assistanceRequestLastAttemptUtc = lastAssistanceAttemptUtcMs?.let(::formatUtc) ?: "NOT ATTEMPTED",
-                        onToggleAutomaticAssistanceRefresh = { enabled ->
-                            automaticAssistanceRefreshEnabled = enabled
-                            assistanceRequestStatus = if (enabled) {
-                                "Opted in for this app session: at most one automatic PSDS attempt at a user-started recording start. The opt-in resets after a full app relaunch. Manual and automatic requests share a persisted 30-minute cooldown; no periodic polling."
-                            } else "Automatic PSDS request disabled."
-                        },
-                        onRequestAssistanceRefresh = {
-                            dispatchPsdsRequest("MANUAL")
                         },
                         onShareCoordinates = { coordinates ->
                             runCatching {
@@ -1338,22 +1250,6 @@ class MainActivity : ComponentActivity() {
         return read(row.rawPayloadJson) ?: read(row.normalizedPayloadJson)
     }
 
-    private fun recordAssistanceRequestForAudit(
-        result: horizon.observatory.acquisition.gnss.AssistedDataRequestResult
-    ) {
-        val status = result.status.name
-        val intent = Intent(this, ObservatoryService::class.java)
-            .setAction(ObservatoryService.ACTION_RECORD_ASSISTANCE_COMMAND)
-            .putExtra(ObservatoryService.EXTRA_ASSISTANCE_COMMAND, result.kind.androidCommand)
-            .putExtra(ObservatoryService.EXTRA_ASSISTANCE_STATUS, status)
-            .putExtra(ObservatoryService.EXTRA_ASSISTANCE_DETAIL, result.detail)
-            .putExtra(ObservatoryService.EXTRA_ASSISTANCE_ATTEMPTED_AT_UTC_MS, result.attemptedAtUtcMs)
-        result.providerReturnValue?.let {
-            intent.putExtra(ObservatoryService.EXTRA_ASSISTANCE_PROVIDER_RETURN_VALUE, it)
-        }
-        startService(intent)
-    }
-
     companion object {
         private const val DEFAULT_COPY_BUFFER = 64 * 1024
         private const val LIVE_OBSERVATION_WINDOW = RECENT_OBSERVATION_WINDOW_LIMIT
@@ -1414,11 +1310,10 @@ private fun sectionTitle(section: Int, @Suppress("UNUSED_PARAMETER") brand: Stri
     9 -> "EXPORT CENTER"
     10 -> "INTERNAL LOG"
     11 -> "ANTENNA OBSERVATORY"
-    12 -> "FUSION LAB"
+    AppSectionRegistry.FUSION, AppSectionRegistry.NEURAL_LAB -> "FUSION & NEURAL DECISION"
     ABOUT_SECTION -> "ABOUT"
     GUIDE_SECTION -> "TUTORIAL & USER GUIDE"
     PERMISSIONS_SECTION -> "PERMISSIONS & BATTERY"
-    NEURAL_LAB_SECTION -> "NEURAL LAB // RAW INTAKE"
     AppSectionRegistry.ENGINE_HUB -> "ENGINE CONTROL CENTER"
     AppSectionRegistry.SCIENCE -> "SCIENCE HUB"
     AppSectionRegistry.ORBITAL_SYSTEMS -> "ORBITAL SYSTEMS"
@@ -1587,11 +1482,18 @@ private fun SessionControls(
 }
 
 @Composable
-private fun MoreScreen(onNavigate: (Int) -> Unit, hasCompletedSession: Boolean) {
+private fun MoreScreen(
+    onNavigate: (Int) -> Unit,
+    microcontrollerController: horizon.observatory.acquisition.microcontroller.MicrocontrollerController,
+    hasCompletedSession: Boolean
+) {
     var showMicrocontroller by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showMicrocontroller) { showMicrocontroller = false }
     if (showMicrocontroller) {
-        MicrocontrollerControlScreen(onBack = { showMicrocontroller = false })
+        MicrocontrollerControlScreen(
+            onBack = { showMicrocontroller = false },
+            controller = microcontrollerController
+        )
         return
     }
 
@@ -1743,7 +1645,7 @@ private fun AboutScreen() {
             StableInfoCard("SCIENTIFIC SCOPE & LIMITATIONS", collapsedHeight = 230) {
                 Text("Raw GNSS measurements, receiver fixes, derived features and Fusion findings are distinct evidence classes. A derived range is not automatically a corrected physical range.")
                 Text("The current Fusion stage performs evidence extraction, temporal association and robust deviation analysis. It does not produce a validated position/velocity/time solution, covariance, protection level or calibrated probability.")
-                Text("Android may cache or throttle Wi-Fi and cellular observations. A PSDS provider command is not proof that assistance data was downloaded, injected or consumed.")
+                Text("Android may cache or throttle Wi-Fi and cellular observations.")
                 Text("This application is not an aviation-certified receiver, a certified interference detector or a safety-critical navigation system.")
             }
         }
@@ -1751,7 +1653,7 @@ private fun AboutScreen() {
             StableInfoCard("DATA, EXPORTS & USER CONTROL", collapsedHeight = 210) {
                 Text("Observation sessions are persisted locally. The user chooses when to start and stop acquisition, which session to export and where to save an archive.")
                 Text("The optional orbit-catalog fetcher performs public HTTPS GET requests to the configured catalog URL. Its implementation sends no cookies, credentials, device data or observation data; live endpoint execution remains a separate verification item.")
-                Text("PSDS is a provider command, not an app-managed download. It does not establish that any network transfer occurred.")
+                Text("Horizon does not request, download or manage GNSS assistance data.")
                 Text("The exported read-only latest-location provider is protected by a signature-level permission; only same-certificate companion apps can read it.")
                 Text("Session archives include integrity metadata and checksums. Fusion Packages describe the selected analysis input scope and omit raw observation payloads and radio identity fields.")
                 Text("A report or package must identify whether it covers a full session or a bounded recent window. Missing or unsupported evidence is not silently converted into a positive identification.")
@@ -1770,7 +1672,6 @@ private fun GuideScreen() {
                 Text("3. Use Overview for a concise status view and GNSS for receiver, satellite and raw-measurement evidence.")
                 Text("4. Open Fusion and explicitly enable the Fusion Engine. The last committed result remains visible while a newer bounded window is analyzed.")
                 Text("5. Request Wi-Fi/BLE scans only when needed. Each adapter reports its own permission, request and result state.")
-                Text("6. PSDS is optional. A provider request is an attempt, not a delivery confirmation.")
                 Text("7. Stop the session, select it in Sessions, then choose Export Selected Session or Export Fusion Package.")
             }
         }
@@ -1800,8 +1701,8 @@ private fun GuideScreen() {
             }
         }
         item {
-            StableInfoCard("PSDS, SESSIONS & EXPORT", collapsedHeight = 230) {
-                Text("PSDS is a provider-specific GNSS assistance request. The public command result cannot confirm download, injection or subsequent use. The control does not erase aiding data. Automatic mode is opt-in for the current app session and resets after a full relaunch. It acts only at user-started recording; manual and automatic requests share a persisted 30-minute cooldown, with no periodic polling.")
+            StableInfoCard("SESSIONS & EXPORT", collapsedHeight = 230) {
+                Text("GNSS recording captures observations delivered by Android. Horizon does not request or manage provider assistance data.")
                 Text("Sessions keeps persisted recordings. Select a closed session before exporting to avoid presenting a moving snapshot as a final archive.")
                 Text("Export Selected Session creates the persisted session archive. Export Fusion Package recomputes a bounded Fusion result for that selected session and records whether the input was the full session or a recent window.")
                 Text("A successful archive integrity check validates the generated package; it does not validate the scientific truth of every measurement.")
@@ -1904,10 +1805,9 @@ private fun PermissionsScreen(
             }
         }
         item {
-            StableInfoCard("OVERLAY, PSDS & BATTERY POLICY", collapsedHeight = 250) {
+            StableInfoCard("OVERLAY & BATTERY POLICY", collapsedHeight = 250) {
                 PermissionRow("SYSTEM_ALERT_WINDOW", "Special app access used only by the optional Navigation Companion overlay. Not required for GNSS capture or Fusion.", if (overlayGranted) "ALLOWED" else "NOT ALLOWED")
                 if (!overlayGranted) OutlinedButton(onClick = onOpenOverlaySettings) { Text("OPEN OVERLAY SETTINGS") }
-                PermissionRow("ACCESS_LOCATION_EXTRA_COMMANDS", "Manifest-declared normal permission for provider-specific location commands such as the best-effort PSDS request. It does not confirm data delivery.", "DECLARED · NO RUNTIME PROMPT")
                 PermissionRow("READ_RESILIENT_LOCATION", "Signature-level custom permission protects the exported, read-only latest-location provider. Only apps signed with the same certificate can read its snapshot.", "SIGNATURE-RESTRICTED · NO RUNTIME PROMPT")
                 PermissionRow("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Not declared and not requested. A battery-optimization exemption is not a prerequisite for Fusion or a correctly configured user-started location foreground service.", "NOT REQUESTED BY DESIGN")
                 PermissionRow("WAKE_LOCK", "No additional wake-lock permission is requested by the current manifest.", "NOT DECLARED")
@@ -2498,6 +2398,7 @@ private fun GnssScreen(
             Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("AGC TELEMETRY", style = MaterialTheme.typography.titleMedium)
+                    Text(if (agcValues.isNotEmpty()) "AGC LEVEL OBSERVED" else "AGC LEVEL UNAVAILABLE")
                     Text("Source: $agcSource")
                     Text("State: $agcState; selected samples=${agcValues.size}")
                     Text("Event-level samples=" + eventAgcControls.size + "; legacy samples=" + legacyAgcValues.size + "; selected sample cap=" + PanelScopePolicy.AGC_SELECTED_SAMPLE_LIMIT)
@@ -2508,7 +2409,10 @@ private fun GnssScreen(
                         TimestampedSignalCard("$key AGC history", "dB", plotPoints)
                     }
                     Text("Last event availability: $latestEventAgcAvailability")
-                    Text("Receiver/hardware-dependent telemetry; not a standalone interference classification.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "This is reported receiver telemetry only. Android's public GNSS API does not expose RF gain adjustment; the receiver manages gain. No boost control or standalone interference classification is available here.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -2605,6 +2509,7 @@ private fun LiveSkyObservatory(
     val decision = SkyProjection.decide(pose, declinationDeg, isLive)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CorrelatedSkyPlot(observed, decision, isLive, compact)
+        ObservedSky2DPanel(observed, decision.mode, isLive)
         if (!compact) {
             ObservedSignalQualityPanel(observed)
             ReceiverGeometryDiagnosticsPanel(observed, observerLat, observerLon, observerAlt)
@@ -2617,6 +2522,101 @@ private fun LiveSkyObservatory(
             Text("A hidden label is a decluttering decision for dense plots, not missing telemetry. A retained last-known satellite keeps its original measurement timestamp; it must not be treated as a fresh observation.")
         }
         SatellitePanelField(observed, decision, isLive)
+    }
+}
+
+@Composable
+private fun ObservedSky2DPanel(
+    observed: ObservedSkyState,
+    mode: SkyOrientationMode,
+    isLive: Boolean
+) {
+    val labelPaint = remember {
+        android.graphics.Paint().apply {
+            color = android.graphics.Color.LTGRAY
+            textSize = 22f
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+    }
+    Card3D(
+        enableTilt = false,
+        colors = CardDefaults.cardColors(containerColor = HorizonColors.canvas),
+        border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.border),
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                if (isLive) "2D AZIMUTH / ELEVATION · LIVE" else "2D AZIMUTH / ELEVATION · RECORDED",
+                style = MaterialTheme.typography.titleSmall,
+                color = HorizonColors.observed,
+                fontFamily = FontFamily.Monospace
+            )
+            Text("Observed coordinates only · rings at 0°, 30°, 60° elevation · white outline = used in fix", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
+            Canvas(
+                Modifier.fillMaxWidth().height(260.dp).background(HorizonColors.canvas)
+                    .semantics {
+                        contentDescription = "Two-dimensional observed azimuth/elevation sky plot with ${observed.points.size} satellites. Satellite points use reported geometry only."
+                    }
+            ) {
+                val radius = min(size.width, size.height) * 0.43f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                listOf(1f, 2f / 3f, 1f / 3f).forEach { fraction ->
+                    drawCircle(HorizonColors.grid, radius * fraction, center, style = Stroke(1f))
+                }
+                drawIntoCanvas { canvas ->
+                    listOf("0°" to 1f, "30°" to 2f / 3f, "60°" to 1f / 3f, "90°" to 0f)
+                        .forEach { (text, fraction) ->
+                            canvas.nativeCanvas.drawText(
+                                text,
+                                center.x + 8f,
+                                center.y - radius * fraction + 22f,
+                                labelPaint
+                            )
+                        }
+                    listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "W" to 270.0).forEach { (label, azimuth) ->
+                        val bearing = SkyProjection.cardinal(azimuth, mode)
+                        canvas.nativeCanvas.drawText(
+                            label,
+                            center.x + (bearing.x * (radius + 22f)).toFloat(),
+                            center.y - (bearing.y * (radius + 22f)).toFloat() + 8f,
+                            labelPaint
+                        )
+                    }
+                }
+                observed.points.forEach { point ->
+                    val projection = SkyProjection.project(point.azimuthDeg, point.elevationDeg, mode) ?: return@forEach
+                    val marker = Offset(
+                        center.x + (projection.x * radius).toFloat(),
+                        center.y - (projection.y * radius).toFloat()
+                    )
+                    val fraction = horizon.observatory.live.SkyDomeStyle.cn0Fraction(point.cn0DbHz)
+                    val color = when {
+                        fraction == null -> Color(0xFF7C8A8C)
+                        fraction < 0.5 -> androidx.compose.ui.graphics.lerp(Color(0xFFE5484D), HorizonColors.warning, (fraction * 2).toFloat())
+                        else -> androidx.compose.ui.graphics.lerp(HorizonColors.warning, HorizonColors.observed, ((fraction - 0.5) * 2).toFloat())
+                    }
+                    val markerRadius = if (point.usedInFix == true) 6f else 4f
+                    drawCircle(color, markerRadius, marker)
+                    if (point.usedInFix == true) drawCircle(Color.White, markerRadius + 3f, marker, style = Stroke(1.5f))
+                }
+                drawIntoCanvas { canvas ->
+                    observed.points.forEach { point ->
+                        val projection = SkyProjection.project(point.azimuthDeg, point.elevationDeg, mode) ?: return@forEach
+                        canvas.nativeCanvas.drawText(
+                            horizon.observatory.live.SkyDomeStyle.label(
+                                point.satelliteId.constellationType,
+                                point.satelliteId.svid
+                            ),
+                            center.x + (projection.x * radius).toFloat() + 8f,
+                            center.y - (projection.y * radius).toFloat() - 6f,
+                            labelPaint
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2682,6 +2682,7 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
         }
     }
     var dome3d by remember { mutableStateOf(true) }
+    var expanded3d by remember { mutableStateOf(false) }
     Card3D(
         enableTilt = false,
         colors = CardDefaults.cardColors(containerColor = HorizonColors.canvas),
@@ -2718,6 +2719,12 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                     modifier = Modifier.heightIn(min = 36.dp)
                 ) {
                     Text(if (dome3d) "3D DOME" else "2D PLOT", maxLines = 1, softWrap = false)
+                }
+                if (dome3d) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { expanded3d = true },
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) { Text("EXPAND", maxLines = 1, softWrap = false) }
                 }
             }
             Text(
@@ -2856,6 +2863,23 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                             color = HorizonColors.muted,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+                    }
+                }
+                if (expanded3d) {
+                    Dialog(
+                        onDismissRequest = { expanded3d = false },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                    ) {
+                        Surface(Modifier.fillMaxSize().padding(8.dp), color = HorizonColors.canvas, shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("EXPANDED 3D OBSERVED SKY", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    androidx.compose.material3.TextButton(onClick = { expanded3d = false }) { Text("CLOSE") }
+                                }
+                                Text("Drag to orbit · observed azimuth/elevation only · no predicted satellite positions", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
+                                SkyDome3D(observed.points, mode, HorizonColors.observed, HorizonColors.grid, Modifier.fillMaxSize().weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -3094,6 +3118,7 @@ private fun ConstellationSummaryPanel(domain: GnssDomainSnapshot, windowCount: I
 
 @Composable
 private fun SatelliteEvidenceMatrix(points: List<SatelliteEvidence>, isLive: Boolean, windowCount: Int) {
+    val groups = remember(points) { ObservedSatelliteStatusModel.from(points) }
     var nowMonotonicTimestampNs by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
     LaunchedEffect(isLive) {
         if (isLive) {
@@ -3106,82 +3131,49 @@ private fun SatelliteEvidenceMatrix(points: List<SatelliteEvidence>, isLive: Boo
     Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(
-                if (isLive) "LATEST SATELLITE EVIDENCE / RECORDING" else "LATEST SATELLITE EVIDENCE / RECORDED",
+                if (isLive) "OBSERVED ANDROID SATELLITE STATUS / LIVE" else "OBSERVED ANDROID SATELLITE STATUS / RECORDED",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "${points.size} latest-per-satellite records; source window=${windowCount}/${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} observations. C/N0/elevation/azimuth are latest evidence, not averages; elapsed duration varies.",
+                "${points.size} latest evidence records from the existing session window (${windowCount}/${PanelScopePolicy.OBSERVATION_WINDOW_LIMIT} observations). Values are observed fields, not averages; unavailable values remain explicit.",
                 style = MaterialTheme.typography.bodySmall
             )
-            Text("SATELLITE / C/N0 / FIX USE", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
-            points.forEach { point ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${constellationLabel(point.constellationType)} ${point.svid}",
-                            modifier = Modifier.weight(1.2f),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Text(
-                            "C/N0 ${point.cn0DbHz?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "N/A"}",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Text(
-                            when (point.usedInFix) {
-                                true -> "USED"
-                                false -> "NOT USED"
-                                null -> "UNKNOWN"
-                            },
-                            modifier = Modifier.weight(0.9f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            color = if (point.usedInFix == true) HorizonColors.observed else HorizonColors.muted
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "EL ${point.elevationDegrees?.let { String.format(Locale.ROOT, "%.0f", it) } ?: "N/A"}",
-                            modifier = Modifier.weight(0.75f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                        Text(
-                            "AZ ${point.azimuthDegrees?.let { String.format(Locale.ROOT, "%.0f", it) } ?: "N/A"}",
-                            modifier = Modifier.weight(0.75f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                        Text(
-                            "MATCH ${when (point.match) {
-                                SatelliteEvidenceMatch.STATUS_AND_RAW_MATCH -> "BOTH"
-                                SatelliteEvidenceMatch.STATUS_ONLY -> "STATUS"
-                                SatelliteEvidenceMatch.RAW_ONLY -> "RAW"
-                            }}",
-                            modifier = Modifier.weight(1.1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Text(
-                            "AGE ${SatelliteEvidenceFreshness.displayLabel(isLive, point.observationMonotonicTimestampNs, point.statusMonotonicTimestampNs, nowMonotonicTimestampNs)}",
-                            modifier = Modifier.weight(1.2f),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
+            groups.forEach { group ->
+                Text(group.label.uppercase(Locale.ROOT), style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
+                group.rows.forEach { row ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(row.identity, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("C/N0 ${row.cn0}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                "FIX ${row.usedInFix}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (row.usedInFix == "YES") HorizonColors.observed else HorizonColors.muted
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("BAND ${row.carrierBand} · ${row.carrierFrequency}", modifier = Modifier.weight(1.8f), style = MaterialTheme.typography.labelSmall)
+                            Text("EL ${row.elevation}", modifier = Modifier.weight(0.8f), style = MaterialTheme.typography.labelSmall)
+                            Text("AZ ${row.azimuth}", modifier = Modifier.weight(0.8f), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("SOURCE ${row.match}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
+                            Text(
+                                "AGE ${SatelliteEvidenceFreshness.displayLabel(isLive, row.observationMonotonicTimestampNs, row.statusMonotonicTimestampNs, nowMonotonicTimestampNs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                     }
                 }
             }
-            Text("MATCH: BOTH = STATUS + RAW; STATUS = status only; RAW = measurement only.", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
-            if (points.isEmpty()) Text("NO CORRELATED SATELLITE DATA", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Observed Android GNSS fields only. Carrier band is a frequency-based display hint; no navigation-health, orbital identity, positioning, or integrity conclusion is made.",
+                style = MaterialTheme.typography.labelSmall,
+                color = HorizonColors.muted
+            )
+            if (points.isEmpty()) Text("NO ANDROID SATELLITE STATUS OR MEASUREMENT DATA", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -3338,6 +3330,9 @@ private fun CellularScreen(obs: List<ObservationEntity>, analysis: AnalysisSnaps
     val samples = cellularRsrpSamples(obs)
     val latest = latestServingCellRow(obs)
     val latestJson = latest?.let { runCatching { JSONObject(it.rawPayloadJson) }.getOrNull() }
+    val telemetry = remember(obs) {
+        LocalTelemetryPanelModel.cellular(obs, PanelScopePolicy.CELLULAR_HISTORY_ROW_LIMIT)
+    }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { WindowScopeNotice(obs.size, "Serving-cell preference is independent of history: at most " + PanelScopePolicy.CELLULAR_HISTORY_ROW_LIMIT + " recent cellular rows are retained and " + PanelScopePolicy.OBSERVATION_DETAIL_ROW_LIMIT + " are displayed; RSRP sample cap=" + PanelScopePolicy.CELLULAR_RSRP_SAMPLE_LIMIT + ".") }
         item {
@@ -3371,6 +3366,15 @@ private fun CellularScreen(obs: List<ObservationEntity>, analysis: AnalysisSnaps
                 samples.size.toString(),
                 "explicit refresh=${analysis.freshCellRequestSamples} · callbacks=${analysis.cellularCallbackSamples} · total observations=${analysis.cellularCount}"
             )
+        }
+        item {
+            TelemetryPanelCard("RADIO MEASUREMENTS · RECORDED") {
+                Text("Window rows ${telemetry.rowsInWindow} · serving-marked rows ${telemetry.servingRows}")
+                Text("Technology counts ${telemetry.technologies.take(4).joinToString().ifEmpty { "UNAVAILABLE" }}")
+                Text("Latest trigger ${telemetry.latestTrigger} · source freshness ${telemetry.freshness} · source age ${telemetry.sourceAge}")
+                Text("RSRP ${telemetry.rsrp} dBm · RSRQ ${telemetry.rsrq} dB · SINR ${telemetry.sinr} dB")
+                Text("Values are recorded modem reports; unavailable fields remain explicit.")
+            }
         }
         if (latestJson != null) {
             item {
@@ -3406,9 +3410,27 @@ private fun numericFieldLocal(row: ObservationEntity, vararg keys: String): Doub
 @Composable
 private fun SensorsScreen(obs: List<ObservationEntity>, analysis: AnalysisSnapshot) {
     val rows = obs.filter { it.source == "SENSOR" }.takeLast(PanelScopePolicy.SENSOR_DETAIL_ROW_LIMIT)
+    val nowNs = rememberMonotonicNowNs()
+    val telemetry = remember(obs, nowNs) {
+        LocalTelemetryPanelModel.sensors(obs, nowNs, PanelScopePolicy.SENSOR_DETAIL_ROW_LIMIT)
+    }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { WindowScopeNotice(obs.size, "The sensor list displays at most " + PanelScopePolicy.SENSOR_DETAIL_ROW_LIMIT + " newest rows; the summary uses the shared window.") }
         item { MetricCard("Sensor observations", analysis.sensorCount.toString(), analysis.estimatedSensorMagnitude?.let { String.format(Locale.ROOT, "Mean vector magnitude %.3f", it) } ?: "UNAVAILABLE") }
+        item {
+            TelemetryPanelCard("ANDROID SENSOR STREAM · OBSERVED") {
+                Text("Source SensorManager · ${telemetry.samplesInWindow} samples · ${telemetry.representedTypes} sensor types")
+                Text("Monotonic timestamp coverage ${telemetry.monotonicTimestampCoverage}/${telemetry.samplesInWindow}")
+                if (telemetry.types.isEmpty()) {
+                    Text("No sensor samples in the current window.")
+                } else {
+                    telemetry.types.take(6).forEach { sensor ->
+                        Text("${sensor.type} · n=${sensor.samples} · latest=${sensor.latestValues} · age=${sensor.age}")
+                    }
+                }
+                Text("Raw reported values only; no sensor health or motion diagnosis is inferred.")
+            }
+        }
         items(rows, key = { it.observationId }) { ObservationRow(it) }
     }
 }
@@ -3419,9 +3441,21 @@ private fun TimelineScreen(obs: List<ObservationEntity>, analysis: AnalysisSnaps
     val timeline = remember(obs) {
         SessionAnalysisEngine().timeline(obs).takeLast(PanelScopePolicy.TIMELINE_POINT_LIMIT)
     }
+    val nowNs = rememberMonotonicNowNs()
+    val telemetry = remember(obs, timeline, nowNs) {
+        LocalTelemetryPanelModel.timeline(obs, PanelScopePolicy.TIMELINE_POINT_LIMIT, nowNs)
+    }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { WindowScopeNotice(obs.size, "Timeline rows are further capped to the newest " + PanelScopePolicy.TIMELINE_POINT_LIMIT + " entries.") }
         item { MetricCard("Unified timeline", timeline.size.toString(), "monotonic ordering preferred") }
+        item {
+            TelemetryPanelCard("TIMELINE COVERAGE · CURRENT WINDOW") {
+                Text("Rows ${telemetry.displayedRows} · monotonic timestamp coverage ${telemetry.monotonicTimestampCoverage}/${telemetry.displayedRows} · latest source timestamp age ${telemetry.latestTimestampAge}")
+                Text("Technologies: ${telemetry.technologies.take(5).joinToString { "${it.first} ${it.second}" }.ifEmpty { "UNAVAILABLE" }}")
+                Text("Observation types: ${telemetry.observationTypes.take(5).joinToString { "${it.first} ${it.second}" }.ifEmpty { "UNAVAILABLE" }}")
+                Text("Counts describe this bounded display window; they do not imply source health.")
+            }
+        }
         items(timeline, key = { it.sequence }) { p ->
             Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -3429,6 +3463,31 @@ private fun TimelineScreen(obs: List<ObservationEntity>, analysis: AnalysisSnaps
                     Text(p.technology)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun rememberMonotonicNowNs(): Long {
+    var nowNs by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000L)
+            nowNs = SystemClock.elapsedRealtimeNanos()
+        }
+    }
+    return nowNs
+}
+
+@Composable
+private fun TelemetryPanelCard(title: String, content: @Composable () -> Unit) {
+    Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            content()
         }
     }
 }
@@ -3576,26 +3635,68 @@ private fun AntennaScreen(domain: GnssDomainSnapshot, analysisWindowCount: Int) 
 }
 
 @Composable
-private fun LogsScreen(obs: List<ObservationEntity>) {
-    val entries = obs
-        .filter { it.type == "SYSTEM_EVENT" || it.type == "ERROR_EVENT" }
-        .takeLast(PanelScopePolicy.LOG_HISTORY_ROW_LIMIT)
-
+private fun LogsScreen(entries: List<ObservationEntity>) {
+    val decisionSummary = remember(entries) {
+        DecisionLogFormatter.summarize(entries.map { it.type to it.rawPayloadJson })
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item { WindowScopeNotice(obs.size, "The internal log filters to system/error events and keeps at most " + PanelScopePolicy.LOG_HISTORY_ROW_LIMIT + " entries.") }
+        item {
+            Text(
+                "Persisted system and error events are queried independently of the 512-observation analysis window. Showing up to ${PanelScopePolicy.LOG_HISTORY_ROW_LIMIT} newest events.",
+                style = MaterialTheme.typography.bodySmall,
+                color = HorizonColors.muted
+            )
+        }
         item {
             MetricCard(
                 "Internal Log",
                 entries.size.toString(),
                 if (entries.isEmpty()) {
-                    "NO PERSISTED SYSTEM/ERROR EVENTS FOR THIS SESSION"
+                    "NO PERSISTED SYSTEM OR ERROR EVENTS FOR THIS SESSION"
                 } else {
-                    "Persisted Horizon Observatory application events"
+                    "Persisted Horizon Observatory events · bounded to ${PanelScopePolicy.LOG_HISTORY_ROW_LIMIT}"
                 }
             )
+        }
+        if (decisionSummary.resilienceUpdateCount > 0) {
+            item {
+                Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.instrument)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("PERSISTED DECISION SUMMARY", style = MaterialTheme.typography.titleSmall, color = HorizonColors.observed)
+                        Text(
+                            "${decisionSummary.resilienceUpdateCount} resilience update events in the displayed persisted-event window.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Dead reckoning in this window: ${decisionSummary.shortHorizonEstimateCount} short-horizon estimates, " +
+                                "${decisionSummary.coastingRejectionCount} rejection records. A state change alone does not confirm an estimate or its publication.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HorizonColors.muted
+                        )
+                        decisionSummary.navigationStates.entries.joinToString(" · ") { "${it.key} ${it.value}" }
+                            .takeIf(String::isNotBlank)?.let { Text("Navigation states: $it", style = MaterialTheme.typography.labelSmall) }
+                        decisionSummary.interferenceStates.entries.joinToString(" · ") { "${it.key} ${it.value}" }
+                            .takeIf(String::isNotBlank)?.let { Text("Interference states: $it", style = MaterialTheme.typography.labelSmall) }
+                        decisionSummary.transitions.entries.joinToString(" · ") { "${it.key} (${it.value})" }
+                            .takeIf(String::isNotBlank)?.let { Text("Recorded transitions: $it", style = MaterialTheme.typography.labelSmall) }
+                        decisionSummary.trustActions.entries.joinToString(" · ") { "${it.key} ${it.value}" }
+                            .takeIf(String::isNotBlank)?.let { Text("Trust action records: $it", style = MaterialTheme.typography.labelSmall) }
+                        decisionSummary.reasonCodeOccurrences.entries
+                            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                            .take(5)
+                            .joinToString(" · ") { "${it.key} ×${it.value}" }
+                            .takeIf(String::isNotBlank)?.let { Text("Top trust reason-code occurrences: $it", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace) }
+                        Text(
+                            "Counts summarize persisted records only; they do not establish causal relationships or explain why a state changed.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HorizonColors.muted
+                        )
+                    }
+                }
+            }
         }
 
         if (entries.isEmpty()) {
@@ -3616,18 +3717,7 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
             }
         } else {
             items(entries, key = { it.observationId }) { entry ->
-                val payload = runCatching { JSONObject(entry.rawPayloadJson) }.getOrNull()
-                val isError = entry.type == "ERROR_EVENT"
-                val title = if (isError) {
-                    "ERROR · ${payload?.optString("source", entry.provider) ?: entry.provider}"
-                } else {
-                    payload?.optString("event", "SYSTEM_EVENT") ?: "SYSTEM_EVENT"
-                }
-                val details = if (isError) {
-                    payload?.optString("message", "")?.takeIf { it.isNotBlank() } ?: "No error message recorded"
-                } else {
-                    payload?.optJSONObject("details")?.toString() ?: payload?.optString("details", "") ?: ""
-                }
+                val display = DecisionLogFormatter.format(entry.type, entry.rawPayloadJson)
 
                 Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
                     Column(
@@ -3635,7 +3725,7 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            "#${entry.sequenceNumber}  $title",
+                            display.title,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
@@ -3643,13 +3733,11 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace
                         )
-                        if (details.isNotBlank()) {
-                            Text(
-                                details,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = if (isError) FontFamily.Monospace else FontFamily.Default
-                            )
+                        Text(display.summary, style = MaterialTheme.typography.bodySmall)
+                        display.reasons.forEach { reason ->
+                            Text("REASON · $reason", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = HorizonColors.warning)
                         }
+                        Text("Persisted row provenance: ${entry.provenance}", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
                     }
                 }
             }

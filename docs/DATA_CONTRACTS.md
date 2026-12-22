@@ -119,9 +119,9 @@ SppObservation requires:
 - optional satellite clock correction in metres;
 - optional signed additional model correction in metres.
 
-The current solver estimates four unknowns: receiver ECEF X/Y/Z and receiver clock bias in metres. It assumes one compatible constellation/time system. It does not include inter-system clock-bias states, decode navigation messages, derive satellite ephemerides or consume the app's diagnostic pseudorange summary.
+The numerical solver estimates receiver ECEF X/Y/Z plus one receiver-clock bias in metres per constellation present in the epoch. The minimum observation count is `3 + K`, where `K` is the number of active constellations. It does not convert time scales, decode navigation messages, derive satellite ephemerides or consume the app's diagnostic pseudorange summary. The isolated `DiagnosticSppBridge` currently accepts one constellation and requires explicit matching time/frame/source metadata; it is not wired into the live app path.
 
-SppWlsResult includes status, optional ECEF position/clock bias, iteration count, used/rejected observation counts, weighted residual RMS, maximum normalized residual, matrix rank, condition number, residuals and a reason string. It intentionally does not claim covariance, DOP, protection levels or independent truth.
+SppWlsResult includes status, optional ECEF position, the single-system clock convenience field (null for mixed-system solutions), a map of clock biases by raw constellation code, state dimension, iteration count, used/rejected observation counts, weighted residual RMS, maximum normalized residual, matrix rank, condition number, residuals and a reason string. It intentionally does not claim covariance, DOP, protection levels or independent truth. A mixed-constellation mathematical solution is not eligible for physical interpretation unless upstream time-system conversions and inter-signal/inter-system bias handling are explicit.
 
 ## 7. Fusion DTO contract
 

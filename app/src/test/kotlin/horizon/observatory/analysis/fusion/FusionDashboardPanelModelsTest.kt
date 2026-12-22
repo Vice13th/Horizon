@@ -1,6 +1,7 @@
 package horizon.observatory.analysis.fusion
 
 import horizon.observatory.analysis.SessionAnalysisExecutionState
+import horizon.observatory.analysis.PanelScopePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -228,8 +229,73 @@ class FusionDashboardPanelModelsTest {
 
         assertEquals(listOf(association), model.multimodalEvidence.associations)
         assertEquals(listOf(association), model.topology.associations)
+        assertEquals(1, model.topology.totalAssociationCount)
+        assertEquals(0, model.topology.omittedForDisplayCount)
+        assertEquals(1, model.multimodalEvidence.totalAssociationCount)
+        assertEquals(0, model.multimodalEvidence.omittedForDisplayCount)
         assertEquals(3, model.multimodalEvidence.truncatedAssociationsCount)
         assertEquals(3, model.topology.truncatedAssociationsCount)
         assertTrue(association.description.contains("does not imply causation"))
+    }
+
+    @Test
+    fun topologyDisplayIsBoundedAndReportsDisplayOmissionsSeparatelyFromEngineTruncation() {
+        val associations = (1..(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT + 5)).map { id ->
+            TemporalAssociation(
+                leftObservationId = id.toLong(),
+                rightObservationId = (id + 1).toLong(),
+                leftSource = "GNSS",
+                rightSource = "SENSOR",
+                deltaNs = id.toLong(),
+                toleranceNs = 500L
+            )
+        }
+
+        val model = map(
+            snapshot = snapshot(associations = associations, truncatedAssociationsCount = 99)
+        )
+
+        assertEquals(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT, model.topology.associations.size)
+        assertEquals(associations.size, model.topology.totalAssociationCount)
+        assertEquals(5, model.topology.omittedForDisplayCount)
+        assertEquals(99, model.topology.truncatedAssociationsCount)
+        assertEquals(associations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT), model.multimodalEvidence.associations)
+        assertEquals(associations.size, model.multimodalEvidence.totalAssociationCount)
+        assertEquals(5, model.multimodalEvidence.omittedForDisplayCount)
+        assertEquals(99, model.multimodalEvidence.truncatedAssociationsCount)
+        // This presentation bound does not truncate the committed snapshot or bundle evidence.
+        assertEquals(associations, snapshot(associations = associations).temporalAssociations)
+    }
+
+    @Test
+    fun populatedTopologyAtDisplayLimitHasNoDisplayOmissions() {
+        val associations = (1..PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT).map { id ->
+            TemporalAssociation(id.toLong(), (id + 1).toLong(), "SENSOR", "CELLULAR", id.toLong(), 500L)
+        }
+        val model = map(snapshot = snapshot(associations = associations, truncatedAssociationsCount = 2))
+
+        assertEquals(associations, model.topology.associations)
+        assertEquals(associations, model.multimodalEvidence.associations)
+        assertEquals(0, model.topology.omittedForDisplayCount)
+        assertEquals(0, model.multimodalEvidence.omittedForDisplayCount)
+        assertEquals(2, model.topology.truncatedAssociationsCount)
+        assertEquals(2, model.multimodalEvidence.truncatedAssociationsCount)
+    }
+
+    @Test
+    fun topologyCountsRemainUnavailableWithoutCommittedSnapshot() {
+        val model = map(
+            snapshot = snapshot(associations = listOf(
+                TemporalAssociation(1, 2, "GNSS", "SENSOR", 1, 500)
+            )),
+            snapshotAvailable = false
+        )
+
+        assertNull(model.topology.totalAssociationCount)
+        assertEquals(0, model.topology.omittedForDisplayCount)
+        assertTrue(model.topology.associations.isEmpty())
+        assertNull(model.multimodalEvidence.totalAssociationCount)
+        assertEquals(0, model.multimodalEvidence.omittedForDisplayCount)
+        assertTrue(model.multimodalEvidence.associations.isEmpty())
     }
 }

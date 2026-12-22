@@ -21,7 +21,6 @@
 | `WIFI_SCAN_RESULT` | WIFI | `scanRequestId`, `scanState`, `requestAttribution`, `resultTimestampNs`, `resultAgeMs`, `rssiDbm`, `frequencyMhz` | `ScanResult.timestamp` converted from microseconds since boot to nanoseconds when available; otherwise domain UNKNOWN |
 | `BLE_SCAN_EVENT` | BLE | `event`, `scanRequestId`, `scanState`, `scanStartNs`, `scanWindowMs`, optional result count/error code | Local event monotonic timestamp |
 | `BLE_SCAN_RESULT` | BLE | `scanRequestId`, `scanState`, `callbackType`, `resultTimestampNs`, `rssiDbm`, `advertisementDataLength`, `identityFieldsCollected=false` | `ScanResult.timestampNanos` when available; otherwise domain UNKNOWN |
-| `GNSS_ASSISTANCE_COMMAND_REQUEST` (event inside `SYSTEM_EVENT`) | SYSTEM | `command`, `status`, `attemptedAtUtcMs`, optional provider Boolean, bounded detail, `outcomeVerified=false` | Local command-attempt time; this is not evidence of a completed download or assistance-data use |
 
 The service assigns `ingestionMonotonicTimestampNs` at serialized ingress. That timestamp is for ingestion order/latency and must not overwrite source measurement time.
 
@@ -95,20 +94,27 @@ with default minimum (n=5), threshold (|z_{robust}|ge3.5), and no score if MAD i
 
 ## 8. Versioning and export
 
-Every derived analysis snapshot records `algorithmVersion=fusion-core/1`. The current ZIP schema is `fusion-bundle/2`; the Room observation schema remains unchanged. The `FusionAnalysisBundleExporter` writes:
-- `manifest.json`: schema/algorithm version, session, generated time, input count, row counts, assistance-request count and redaction policy.
+Every derived analysis snapshot records `algorithmVersion=fusion-core/1`. The current ZIP schema is `fusion-bundle/3`; the Room observation schema remains unchanged. The `FusionAnalysisBundleExporter` writes:
+- `manifest.json`: schema/algorithm version, session, generated time, input count, row counts and redaction policy.
 - `features.csv`: typed features, units, source, raw observation ID, sequence, event time domain, evidence status and freshness.
 - `associations.csv`: pair IDs, source labels, time delta/tolerance, association kind and non-causal description.
 - `outliers.csv`: robust statistic, support count and method.
 - `sources.json` and `findings.json`: source state, evidence IDs, severity and limitations.
-- `assistance_requests.csv`: provider-specific command attempt history, status, timestamp, optional provider return value, bounded detail and `outcomeVerified=false`. It is not a sensor feature and must not be counted as proof that assistance data was downloaded or used.
-- `integrity.json`: SHA-256 hashes for the other bundle entries, including `assistance_requests.csv`, and snapshot row counts.
+- `integrity.json`: SHA-256 hashes for the other bundle entries and snapshot row counts.
 
 The exporter never includes raw observations or radio identity fields; the UI then uses the existing folder-picker workflow to save the ZIP. It refuses to overwrite an existing bundle path. The hash inventory covers entries before `integrity.json`; the integrity file does not hash itself.
 
 A future persistent feature cache must include feature definition version, algorithm version, input observation IDs, parameters, session/window, redaction state and integrity hash. Any Room migration requires schema export, migration tests and old-session compatibility checks.
 
-## 9. Required tests before release
+## 9. Integrated decision observatory
+
+The app's Fusion screen contains separate observatory cards for the decision advisory, model accuracy/calibration status, possible error sources, and optional local Neural Lab CSV intake. These are visually distinct from the main Fusion diagnostic panels.
+
+`FusionDecisionTensor` uses feature spec `horizon-fusion-decision/1`, a fixed 8-channel vector, per-channel clipping/scaling, a missing-feature bitmask, and the immutable Fusion window token. Only `FRESH` features in `VERIFIED`, `OBSERVED`, `MEASURED`, or `SUPPORTED` states are eligible. Missing channels are zero-filled only with the corresponding missing bit set. CSV import summaries are not part of this tensor.
+
+`FusionDecisionPolicy` is deterministic and advisory-only. It can abstain for insufficient evidence, request review when current warning/outlier evidence exists, or report that no implemented rule triggered. It never asserts normality, diagnoses cause, or changes receiver/navigation outputs. No validated neural backend is connected; accuracy, calibration and numeric error are reported as unavailable. The tensor is not currently included in the exported ZIP.
+
+## 10. Required tests before release
 
 - Wi-Fi request accepted/rejected; updated/not-updated broadcast; empty/unattributed result; result timestamp before/after request; permission revoked mid-scan; timeout and stop.
 - BLE unavailable/disabled/permission denied; callback timestamp missing/old/current; empty scan; callback error; cancellation.

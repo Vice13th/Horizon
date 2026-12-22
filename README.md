@@ -14,16 +14,23 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - **Preserve:** attach event timestamps, sequence information, evidence/provenance metadata and source identity; persist sessions and observations through Room.
 - **Export:** create integrity-checked session archives using 256-row keyset reads, a private per-export SQLite correlation spool and streaming JSON/CSV writers; archive fidelity is verified against persisted Room evidence, not assumed callback completeness.
 - **Analyze:** summarize C/N0, AGC, cellular RSRP, sensor magnitude, GNSS-domain relationships, event timing, freshness, sequence gaps and GPS L1 C/A pseudorange derivation outcomes.
+- **Inspect:** show bounded, persisted-window summaries for sensor, cellular and timeline observations; unavailable values remain explicit and the panels neither start collection nor make health/integrity claims.
+- **Review Fusion evidence:** project one committed Fusion window into a versioned tensor and show separate rule-advisory, model-readiness and possible-error panels. Neural inference remains unavailable and the advisory never changes navigation outputs.
 - **Predict:** ingest orbit catalog records on explicit request, propagate supported orbital elements through SGP4/SDP4, and transform satellite state to observer-relative azimuth/elevation/range.
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
 - **Explore:** import a user-selected GNSSLogger Raw CSV into Neural Lab and display aggregate validation statistics. This is local, read-only intake—not model training or inference.
 
-## Galileo and GNSS acquisition update (2026-12-09)
+## Galileo and GNSS engineering update (2026-12-13)
 
 - Galileo I/NAV nominal pages, CRC-24Q diagnostic verification, typed CED words 1-4, bounded same-session/SVID/IOD assembly and reference-epoch GTRF/ECEF/clock propagation. These are not live satellite positions or authenticated PVT.
 - GNSS callback capacity 512, bounded batches up to 16 rows (8 ms collection target), durable Room queue and explicit shutdown accounting. Two A07 live trials preserved 1,142/1,142 GNSS rows; controlled device storage stress preserved 1,600/1,600 raw rows plus 800 competing rows. These are bounded observations, not universal losslessness.
 - External comparison: 4,616 historical Galileo RINEX/SP3 states, 24 satellites, 288 epochs; raw position median 0.859 m, p95 1.116 m, max 15.077 m. Reference-point and clock-datum alignment remain open. Android additive TimeOffset contract passed synthetic and 117 public nonzero GPS timing rows; physical sign calibration remains open.
+- Isolated diagnostic additions include raw-preserving Android constellation/SVID discovery, navigation callback telemetry, strict single-constellation SPP input validation, Galileo broadcast-derived ECEF-to-ENU geometry, sequence discontinuity findings, and a WLS numerical state with one clock per active constellation. These are not integrated into live PVT/session export and do not qualify mixed-system timing.
+- A 47-second A07 / Android 17 acquisition smoke test completed on 2026-12-13: GNSS and cellular acquisition were available, Android reported satellites from four constellations, and the observation session finalized. This is a lifecycle/acquisition check only, not positioning validation.
 - See [GNSS engineering and validation](docs/GNSS_EXTERNAL_VALIDATION_CHECKPOINT_2026-12-09.md), [acquisition and satellite-state checkpoint](docs/GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md) and [reproduction scripts](scripts/validation/galileo/README.md).
+- See the [five-workstream plan](docs/HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) and [current validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
+- The [current Fusion/Neural Observatory handoff](docs/HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) records the latest bounded topology display: at most 12 temporal edges, with retained, display-omitted and engine-capped counts reported separately. Focused tests cover the display bound without truncating evidence or export input; populated-device presentation remains unverified. See the [validation receipt](docs/GNSS_WORKSTREAM_VALIDATION_2026-12-13.md).
+- The [complete engineering handoff](docs/HANDOFF_COMPLETE_2026-12-13.md) consolidates the delivered scope, exact evidence limits, latest artifact receipt, prioritized remaining gates, and next-step checklist.
 
 ## Architecture at a glance
 
@@ -54,7 +61,7 @@ Horizon contains several different kinds of computation. They must not be confla
 
 1. **Observation diagnostics:** descriptive statistics and evidence-aware summaries of captured measurements.
 2. **GNSS timing and range diagnostics:** a GPS L1 C/A-only component derives code pseudorange from a matching Android clock/measurement event when all required fields pass strict checks. It reports abstentions instead of manufacturing missing values.
-3. **SPP/WLS numerical core:** a separate four-state, single-epoch weighted least-squares solver accepts already-derived ranges and satellite ECEF coordinates. It uses QR/SVD stability checks and synthetic tests. It is not connected as a live PVT pipeline.
+3. **SPP/WLS numerical core:** a separate single-epoch weighted least-squares solver accepts already-derived ranges and satellite ECEF coordinates. It models three position states plus one receiver clock per represented constellation (`3 + K`) and uses QR/SVD stability checks and synthetic tests. It is not connected as a live PVT pipeline; upstream time-scale and signal-bias compatibility remain caller responsibilities.
 4. **Fusion:** event-time association and robust deviation screening across observation sources. This is not an ESKF, factor graph or shared physical-state estimator.
 5. **Galileo broadcast state:** typed I/NAV ephemeris and reference-epoch position/clock diagnostics; separate from SGP4/SDP4 and not wired into the live WLS solver.
 6. **Orbit prediction:** SGP4/SDP4 propagation and observer-relative geometry. Predicted orbital state is kept separate from measured GNSS evidence.
@@ -63,7 +70,9 @@ See [Numerical pipelines and equations](docs/computation/NUMERICAL_PIPELINES.md)
 
 ## Neural networks and Neural Lab
 
-The public app's Neural Lab currently implements **GNSSLogger Raw CSV parsing and aggregate-only summaries**. It does not contain model weights, a LiteRT interpreter, an inference backend or a training pipeline.
+The public app's Neural Lab currently implements **GNSSLogger Raw CSV parsing and aggregate-only summaries**. Its intake is embedded in the Fusion workspace but remains separate from the live Fusion tensor. Fusion exposes a deterministic, evidence-gated rule advisory and separate panels for model readiness and known error sources; this is not neural inference, and no accuracy or numeric error probability is claimed.
+
+The app does not contain model weights, a LiteRT interpreter, an inference backend or a training pipeline.
 
 The repository also contains a fail-closed GNSS ML policy seam (`analysis/ml/GnssMlPolicy`) with model identity, feature-schema hash, uncertainty and correction guardrails. No production model is wired to that seam. The default mode is OFF; SHADOW preserves the legacy value. ACTIVE is a guarded policy branch, not evidence that an active model is shipped.
 

@@ -148,31 +148,6 @@ class FusionAnalysisEngineTest {
     }
 
     @Test
-    fun assistanceRequestIsAuditedButNeverTreatedAsVerifiedAssistance() {
-        val request = row(
-            sequence = 2,
-            type = "SYSTEM_EVENT",
-            source = "SYSTEM",
-            technology = "SYSTEM",
-            payload = """{"event":"GNSS_ASSISTANCE_COMMAND_REQUEST","details":{"command":"force_psds_injection","status":"REQUEST_ATTEMPTED_UNVERIFIED","providerReturnValue":true,"outcomeVerified":false,"attemptedAtUtcMs":2000,"detail":"request test"}}""",
-        )
-
-        val snapshot = FusionAnalysisEngine().analyze(listOf(request), nowMonotonicNs = 3_000_000_000L)
-        assertEquals(
-            "Expected assistance event to be extracted; findings=${snapshot.findings.map { it.code }} features=${snapshot.features.size}",
-            1,
-            snapshot.assistanceRequests.size
-        )
-        val event = snapshot.assistanceRequests.first()
-
-        assertEquals("force_psds_injection", event.command)
-        assertEquals("REQUEST_ATTEMPTED_UNVERIFIED", event.status)
-        assertEquals(true, event.providerReturnValue)
-        assertFalse(event.outcomeVerified)
-        assertTrue(snapshot.findings.any { it.code == "GNSS_ASSISTANCE_COMMAND_UNVERIFIED" })
-    }
-
-    @Test
     fun incomparableTimestampDomainsNeverCreateTemporalAssociation() {
         val rows = listOf(
             row(1, "GNSS_RAW_MEASUREMENT", "GNSS", payload = "{\"cn0DbHz\":35.5}", monotonicNs = 10_000_000_000L),

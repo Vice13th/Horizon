@@ -72,7 +72,7 @@ class LocationFixSource(private val context: Context) : ObservationSource {
 
         val gnssListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                trySend(location.toRawObservation())
+                trySend(location.toRawObservation(android.os.SystemClock.elapsedRealtimeNanos()))
             }
 
             @Deprecated("Deprecated in Java", ReplaceWith(""))
@@ -147,7 +147,7 @@ class LocationFixSource(private val context: Context) : ObservationSource {
     private fun Location.mockFlag(): Any =
         if (android.os.Build.VERSION.SDK_INT >= 31) isMock else isFromMockProvider
 
-    private fun Location.toRawObservation(): RawObservation {
+    private fun Location.toRawObservation(callbackNs: Long): RawObservation {
         val payload = JSONObject().apply {
             putFiniteNumber("latitude", latitude)
             putFiniteNumber("longitude", longitude)
@@ -168,6 +168,10 @@ class LocationFixSource(private val context: Context) : ObservationSource {
             putFiniteNumber("speedMetersPerSecond", if (hasSpeed()) speed.toDouble() else null)
             put("provider", provider ?: JSONObject.NULL)
             put("elapsedRealtimeNanos", elapsedRealtimeNanos)
+            // Distinguish callback delivery delay from queuing before the service writer lock.
+            put("callbackElapsedRealtimeNanos", callbackNs)
+            putFiniteNumber("speedAccuracyMetersPerSecond", if (hasSpeedAccuracy()) speedAccuracyMetersPerSecond.toDouble() else null)
+            putFiniteNumber("bearingAccuracyDegrees", if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null)
         }
         return RawObservation(
             type = ObservationType.GNSS_FIX,

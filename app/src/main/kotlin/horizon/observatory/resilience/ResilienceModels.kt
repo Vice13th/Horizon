@@ -136,6 +136,7 @@ data class BridgeInput(
 )
 
 data class NavigationEstimate(
+    val anchorTimestampMonotonicNs: Long,
     val latitudeDeg: Double,
     val longitudeDeg: Double,
     val altitudeM: Double?,

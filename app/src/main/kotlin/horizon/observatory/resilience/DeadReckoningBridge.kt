@@ -1,9 +1,10 @@
 package horizon.observatory.resilience
 
-import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
@@ -24,6 +25,15 @@ data class CoastingPolicy(
     val stationarySpeedMps: Double = 0.5,
     val calibrated: Boolean = false
 ) {
+    init {
+        require(maxAgeSeconds.isFinite() && maxAgeSeconds >= 0.0)
+        require(maxHorizontalUncertaintyM.isFinite() && maxHorizontalUncertaintyM >= 0.0)
+        require(horizontalGrowthMps.isFinite() && horizontalGrowthMps >= 0.0)
+        require(verticalGrowthMps.isFinite() && verticalGrowthMps >= 0.0)
+        require(unmodelledAccelerationMps2.isFinite() && unmodelledAccelerationMps2 >= 0.0)
+        require(stationarySpeedMps.isFinite() && stationarySpeedMps >= 0.0)
+    }
+
     companion object {
         const val ESTIMATOR_ID = "CONSTANT_VELOCITY_COASTING_V1_PROVISIONAL"
     }
@@ -37,7 +47,8 @@ enum class CoastingRejection {
     INVALID_SPEED,
     HEADING_UNAVAILABLE_WHILE_MOVING,
     INVALID_ACCELERATION,
-    UNCERTAINTY_CEILING_EXCEEDED
+    UNCERTAINTY_CEILING_EXCEEDED,
+    NON_FINITE_PROJECTION
 }
 
 sealed interface CoastingResult {
@@ -58,27 +69,35 @@ class DeadReckoningBridge(private val policy: CoastingPolicy = CoastingPolicy())
         val t = input.elapsedSeconds
         if (!t.isFinite() || t < 0.0) return CoastingResult.Rejected(CoastingRejection.INVALID_ELAPSED_TIME)
         if (t > policy.maxAgeSeconds) return CoastingResult.Rejected(CoastingRejection.MAX_AGE_EXCEEDED)
+        val elapsedNs = (t * 1e9).roundToLong()
+        if (elapsedNs > Long.MAX_VALUE - anchor.timestampMonotonicNs) {
+            return CoastingResult.Rejected(CoastingRejection.INVALID_ELAPSED_TIME)
+        }
         val speed = input.velocityMps ?: return CoastingResult.Rejected(CoastingRejection.SPEED_UNAVAILABLE)
         if (!speed.isFinite() || speed < 0.0) return CoastingResult.Rejected(CoastingRejection.INVALID_SPEED)
         val acceleration = input.accelerationMps2
         if (acceleration != null && !acceleration.isFinite()) return CoastingResult.Rejected(CoastingRejection.INVALID_ACCELERATION)
         val heading = input.headingDeg?.takeIf { it.isFinite() }?.let { ((it % 360.0) + 360.0) % 360.0 }
-        val moving = speed > policy.stationarySpeedMps
+        val a = acceleration ?: 0.0
+        // A decelerating target stops and never reverses. Integrate the mean speed up to that stop.
+        val finalSpeed = max(0.0, speed + a * t)
+        val tEffective = if (a < 0.0) minOf(t, speed / -a) else t
+        val alongTrackM = (0.5 * speed + 0.5 * finalSpeed) * tEffective
+        if (!finalSpeed.isFinite() || !alongTrackM.isFinite()) {
+            return CoastingResult.Rejected(CoastingRejection.NON_FINITE_PROJECTION)
+        }
+        val moving = max(speed, finalSpeed) > policy.stationarySpeedMps
         if (moving && heading == null) return CoastingResult.Rejected(CoastingRejection.HEADING_UNAVAILABLE_WHILE_MOVING)
 
-        val a = acceleration ?: 0.0
-        // A decelerating target stops; it never reverses.
-        val tEffective = if (a < 0.0 && speed + a * t < 0.0) speed / -a else t
-        val alongTrackM = max(0.0, speed * tEffective + 0.5 * a * tEffective * tEffective)
         // Without a course the only supportable estimate is "held position" with the possible
         // displacement added to the uncertainty.
         val distanceM = if (heading == null) 0.0 else alongTrackM
-        val unknownDirectionM = if (heading == null) speed * t else 0.0
+        val unknownDirectionM = if (heading == null) alongTrackM else 0.0
         val uncertaintyM = anchor.horizontalUncertaintyM +
             policy.horizontalGrowthMps * t +
             0.5 * policy.unmodelledAccelerationMps2 * t * t +
             unknownDirectionM
-        if (uncertaintyM > policy.maxHorizontalUncertaintyM) {
+        if (!uncertaintyM.isFinite() || uncertaintyM > policy.maxHorizontalUncertaintyM) {
             return CoastingResult.Rejected(CoastingRejection.UNCERTAINTY_CEILING_EXCEEDED)
         }
 
@@ -89,18 +108,22 @@ class DeadReckoningBridge(private val policy: CoastingPolicy = CoastingPolicy())
         }
         // Altitude is carried forward only when its uncertainty is known and can be grown honestly.
         val verticalUncertaintyM = anchor.verticalUncertaintyM?.let { it + policy.verticalGrowthMps * t }
+        if (verticalUncertaintyM != null && !verticalUncertaintyM.isFinite()) {
+            return CoastingResult.Rejected(CoastingRejection.NON_FINITE_PROJECTION)
+        }
         val altitudeM = if (verticalUncertaintyM != null) anchor.altitudeM else null
         return CoastingResult.Estimate(
             NavigationEstimate(
+                anchorTimestampMonotonicNs = anchor.timestampMonotonicNs,
                 latitudeDeg = latitude,
                 longitudeDeg = longitude,
                 altitudeM = altitudeM,
-                timestampMonotonicNs = anchor.timestampMonotonicNs + (t * 1e9).toLong(),
+                timestampMonotonicNs = anchor.timestampMonotonicNs + elapsedNs,
                 horizontalUncertaintyM = uncertaintyM,
                 verticalUncertaintyM = verticalUncertaintyM,
                 provenance = "DEAD_RECKONED_FROM_LAST_TRUSTED_PVT",
                 navigationState = NavigationState.COASTING_ESTIMATE,
-                speedMps = if (heading != null) max(0.0, speed + a * t) else null,
+                speedMps = if (heading != null) finalSpeed else null,
                 bearingDeg = heading,
                 estimator = CoastingPolicy.ESTIMATOR_ID
             )
@@ -118,15 +141,20 @@ class DeadReckoningBridge(private val policy: CoastingPolicy = CoastingPolicy())
     companion object {
         private const val EARTH_RADIUS_M = 6_371_008.8
 
-        /** Great-circle destination; handles the antimeridian and the poles without special cases. */
+        /** Great-circle destination. At a pole the supplied longitude defines the local meridian. */
         fun destination(latDeg: Double, lonDeg: Double, bearingDeg: Double, distanceM: Double): Pair<Double, Double> {
             val delta = distanceM / EARTH_RADIUS_M
             val theta = Math.toRadians(bearingDeg)
             val phi1 = Math.toRadians(latDeg)
             val lambda1 = Math.toRadians(lonDeg)
-            val sinPhi2 = sin(phi1) * cos(delta) + cos(phi1) * sin(delta) * cos(theta)
-            val phi2 = asin(sinPhi2.coerceIn(-1.0, 1.0))
-            val lambda2 = lambda1 + atan2(sin(theta) * sin(delta) * cos(phi1), cos(delta) - sin(phi1) * sin(phi2))
+            // Rotate the unit position toward the requested tangent. This avoids subtraction
+            // of nearly equal terms in the conventional longitude formula near either pole.
+            val north = sin(delta) * cos(theta)
+            val east = sin(delta) * sin(theta)
+            val radial = cos(phi1) * cos(delta) - sin(phi1) * north
+            val z = sin(phi1) * cos(delta) + cos(phi1) * north
+            val phi2 = atan2(z, hypot(radial, east))
+            val lambda2 = lambda1 + atan2(east, radial)
             val lon = ((Math.toDegrees(lambda2) + 540.0) % 360.0) - 180.0
             return Math.toDegrees(phi2) to lon
         }

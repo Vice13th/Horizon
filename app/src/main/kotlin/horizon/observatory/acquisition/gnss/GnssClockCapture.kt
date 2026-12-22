@@ -26,11 +26,16 @@ private fun JSONObject.putIf(key: String, present: Boolean, value: () -> Any): J
  * diagnostics need (they were not persisted before). Fields the receiver does not report are JSON null — never zero.
  * `eventElapsedRealtimeNanos` is the same key the measurement rows use, so rows of one event can be joined.
  */
-internal fun GnssMeasurementsEvent.toClockObservation(eventElapsedNs: Long, eventTimestampSource: String): RawObservation {
+internal fun GnssMeasurementsEvent.toClockObservation(
+    eventElapsedNs: Long,
+    eventTimestampSource: String,
+    callbackElapsedNs: Long = eventElapsedNs
+): RawObservation {
     val c = clock
     val payload = JSONObject().apply {
         put("eventElapsedRealtimeNanos", eventElapsedNs)
         put("eventTimestampSource", eventTimestampSource)
+        put("callbackElapsedRealtimeNanos", callbackElapsedNs)
         put("timeNanos", c.timeNanos)
         putIf("timeUncertaintyNanos", c.hasTimeUncertaintyNanos()) { c.timeUncertaintyNanos }
         putIf("fullBiasNanos", c.hasFullBiasNanos()) { c.fullBiasNanos }

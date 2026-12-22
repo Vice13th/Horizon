@@ -137,6 +137,32 @@ class ResilienceFreshnessTest {
         assertEquals(NavigationState.FULL_GNSS, r.navigationState)
     }
 
+    @Test fun freshnessUsesNanosecondsEvenWhenReportedAgeRoundsDown() {
+        val r = ResilienceRuntime()
+        fix(r, S)
+        status(r, 2 * S)
+        assertEquals(NavigationState.FULL_GNSS, r.navigationState)
+        assertNull(status(r, 6 * S)?.coastingRejection)
+        assertEquals(CoastingRejection.SPEED_UNAVAILABLE, status(r, 6 * S + 1L)?.coastingRejection)
+        assertEquals(5_000L, r.debugLastPvtAgeMs)
+    }
+
+    @Test fun degradedFixBreaksTheHealthyRecoveryStreak() {
+        val r = ResilienceRuntime()
+        fix(r, S)
+        for (s in 2..12) status(r, s * S)
+        assertEquals(NavigationState.GNSS_LOST, r.navigationState)
+        fix(r, 13 * S)
+        fix(r, 14 * S, json = fixJson(acc = 200.0))
+        fix(r, 15 * S)
+        for (k in 1..6) status(r, 15 * S + k)
+        assertEquals(NavigationState.GNSS_LOST, r.navigationState)
+        fix(r, 16 * S)
+        fix(r, 17 * S)
+        for (k in 1..6) status(r, 17 * S + k)
+        assertEquals(NavigationState.FULL_GNSS, r.navigationState)
+    }
+
     @Test fun missingTimestamps_yieldNoEvaluation_andNoFreshness() {
         val r = ResilienceRuntime()
         assertNull(r.accept(rawObs(ObservationType.GNSS_STATUS, STATUS_JSON, null, null)))

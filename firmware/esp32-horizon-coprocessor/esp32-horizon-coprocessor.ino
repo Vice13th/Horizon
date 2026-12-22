@@ -9,6 +9,7 @@
 #endif
 
 #include "config/BoardConfig.h"
+#include "HmnXor.h"
 #include "protocol/FrameCodec.h"
 #include "protocol/MessageTypes.h"
 
@@ -24,6 +25,7 @@ SequenceTracker commandSequence;
 uint32_t lastHeartbeatMs = 0;
 uint16_t heartbeatSequence = 1;
 bool accessPointStarted = false;
+uint32_t inferenceGridCrc = 0;
 
 void writeU16(uint8_t* out, uint16_t value) {
     out[0] = static_cast<uint8_t>(value & 0xFF);
@@ -79,7 +81,7 @@ void sendCapabilities(uint16_t sequence) {
     uint8_t payload[17]{};
     payload[0] = kProtocolVersion;
     payload[1] = 1;  // Firmware major.
-    payload[2] = 0;  // Firmware minor.
+    payload[2] = 2;  // Firmware 1.2: v1 USB protocol plus fixed HNN8 fixture.
     payload[3] = static_cast<uint8_t>(ESP.getChipRevision());
     writeU16(payload + 4, static_cast<uint16_t>(ESP.getCpuFreqMHz()));
     writeU32(payload + 6, ESP.getFlashChipSize());
@@ -125,7 +127,26 @@ void processFrame(const Frame& frame) {
             break;
 
         case MessageType::Command:
-            sendError(frame.sequence, 2);  // No peripheral command surface is enabled in this milestone.
+            // No model upload or peripheral commands. Only read-only HNN8 requests.
+            if ((frame.payloadLength != 4 && frame.payloadLength != 6) ||
+                memcmp(frame.payload, "HNN8", 4) != 0) {
+                sendError(frame.sequence, 2);
+            } else if (frame.payloadLength == 4) {
+                uint8_t status[9] = {'H', 'N', 'N', '8', 0};
+                status[4] = inferenceGridCrc == horizon::hmne::kGridCrc;
+                writeU32(status + 5, inferenceGridCrc);
+                sendFrame(static_cast<uint8_t>(MessageType::Ack), frame.sequence, status, sizeof(status));
+            } else if (inferenceGridCrc != horizon::hmne::kGridCrc) {
+                sendError(frame.sequence, 4);
+            } else {
+                const int32_t logit = horizon::hmne::infer(static_cast<int8_t>(frame.payload[4]),
+                                                         static_cast<int8_t>(frame.payload[5]));
+                uint8_t result[11]{};
+                memcpy(result, frame.payload, 6);
+                writeU32(result + 6, static_cast<uint32_t>(logit));
+                result[10] = logit >= 0 ? 1 : 0;
+                sendFrame(static_cast<uint8_t>(MessageType::Ack), frame.sequence, result, sizeof(result));
+            }
             break;
 
         default:
@@ -162,6 +183,7 @@ void serviceHeartbeat() {
 
 void setup() {
     Serial.begin(horizon::board::kSerialBaud, SERIAL_8N1);
+    inferenceGridCrc = horizon::hmne::gridCrc();
     accessPointStarted = startConfiguredAccessPoint();
     lastHeartbeatMs = millis();
 }

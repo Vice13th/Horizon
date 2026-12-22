@@ -10,18 +10,28 @@ Read the capability status first, then use the engineering references for implem
 | [Module/API reference](API_REFERENCE.md) | Gradle module graph, interfaces, primary entry points and dependency boundaries |
 | [Data contracts](DATA_CONTRACTS.md) | DTO fields, Room entities, timestamp domains, units, provenance and compatibility |
 | [Bounded export pipeline](EXPORT_PIPELINE.md) | SQLite spool architecture, correlation semantics, archive parity, device measurements and acquisition-loss limits |
+| [Local telemetry panels](LOCAL_TELEMETRY_PANELS.md) | Bounded Sensors, Cellular and Timeline summaries and their evidence limits |
 | [State machines and protocols](STATE_MACHINES.md) | Session/service transitions, analysis generations, USB connection and frame protocol |
 | [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) | GNSS timing, pseudorange, WLS, Fusion statistics and orbit geometry |
 | [Neural Lab and ML status](neural-lab/README.md) | Current CSV intake, ML policy seam, private autoencoder boundary and model roadmap |
 | [Neural/GNSS research register](research/NEURAL_GNSS_RESEARCH_REGISTER.md) | Research papers, dataset audit, model-task distinctions and promotion gates |
 | [Build and validation](BUILD_AND_VALIDATION.md) | Reproducible commands, test tasks, artifacts and evidence limits |
+| [2026-12-13 GNSS workstream validation](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) | Published source identity, handset acquisition/Fusion receipts, and latest bounded-topology install evidence |
 | [Developer guide](DEVELOPER_GUIDE.md) | Clean setup, tests, firmware build, migrations, protocol changes and release discipline |
 | [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md) | Direct versions, upstream licenses, vendored provenance and supply-chain gates |
 | [Capability status and limitations](STATUS_AND_LIMITATIONS.md) | Implemented / partial / research-only / planned / unverified matrix |
 | [Traceability matrix](TRACEABILITY_MATRIX.md) | Source-to-test-to-documentation mapping |
+| [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md) | Staged, evidence-gated roadmap for the five supplied Horizon engineering workstreams |
+| [Fusion and Neural Observatory handoff](HANDOFF_FUSION_NEURAL_OBSERVATORY_2026-12-13.md) | Current implementation and APK receipt, handset status, bounded-topology limits, and prioritized remaining engineering gates |
+| [Complete engineering handoff](HANDOFF_COMPLETE_2026-12-13.md) | Consolidated source scope, evidence/claim boundaries, artifact receipts, remaining work and continuation checklist |
 | [Glossary](GLOSSARY.md) | Acronyms, frames, time and statistical terms |
 
 ## Current Galileo and GNSS validation
+
+- [GST week resolution checkpoint](GST_WEEK_RESOLUTION_CHECKPOINT_2026-12-12.md)
+- [GST technical handoff and 2026-12-13 ADB findings](HANDOFF_GST_WEEK_RESOLUTION_2026-12-13.md)
+- [Latest GNSS workstream and handset receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md)
+- [Master-prompt execution plan](HORIZON_MASTER_PROMPT_EXECUTION_PLAN.md)
 
 - [Galileo decoder, CRC and NavLab](GALILEO_CED_NAVLAB_CHECKPOINT_2026-12-09.md)
 - [Satellite ECEF/clock and GNSS acquisition](GALILEO_ECEF_GNSS_ACQUISITION_CHECKPOINT_2026-12-09.md)

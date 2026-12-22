@@ -32,22 +32,57 @@ class FusionAnalysisBundleExporterTest {
         findings = listOf(
             FusionFinding("TIME_NOT_COMPARABLE", "WARNING", "No causal conclusion.", listOf(22L), listOf("Timestamp not comparable."))
         ),
-        assistanceRequests = listOf(
-            FusionAssistanceRequestEvent(
-                observationId = 41L,
-                sequenceNumber = 8L,
-                attemptedAtUtcMs = 2233L,
-                command = "force_psds_injection",
-                status = "REQUEST_ATTEMPTED_UNVERIFIED",
-                providerReturnValue = true,
-                detail = "Provider command attempted; no independent completion receipt.",
-                outcomeVerified = false
-            )
-        )
     )
 
     private fun readEntry(zip: ZipFile, name: String): String =
         zip.getInputStream(zip.getEntry(name)).bufferedReader().use { it.readText() }
+
+    /** Writes a minimal valid ZIP central directory containing two equal names. */
+    private fun writeDuplicateNameZip(file: File) {
+        val name = "features.csv".toByteArray(Charsets.UTF_8)
+        val data = "same".toByteArray(Charsets.UTF_8)
+        val crc = java.util.zip.CRC32().apply { update(data) }.value
+        val bytes = java.io.ByteArrayOutputStream()
+        val localOffsets = mutableListOf<Int>()
+
+        fun u16(value: Int) {
+            bytes.write(value and 0xff)
+            bytes.write((value ushr 8) and 0xff)
+        }
+        fun u32(value: Long) {
+            bytes.write((value and 0xff).toInt())
+            bytes.write(((value ushr 8) and 0xff).toInt())
+            bytes.write(((value ushr 16) and 0xff).toInt())
+            bytes.write(((value ushr 24) and 0xff).toInt())
+        }
+
+        repeat(2) {
+            localOffsets += bytes.size()
+            u32(0x04034b50L) // local file header signature
+            u16(20); u16(0); u16(0) // version, flags, stored method
+            u16(0); u16(0) // DOS time and date
+            u32(crc); u32(data.size.toLong()); u32(data.size.toLong())
+            u16(name.size); u16(0) // name length, extra length
+            bytes.write(name); bytes.write(data)
+        }
+
+        val centralOffset = bytes.size()
+        repeat(2) { index ->
+            u32(0x02014b50L) // central directory signature
+            u16(20); u16(20); u16(0); u16(0) // versions, flags, stored method
+            u16(0); u16(0) // DOS time and date
+            u32(crc); u32(data.size.toLong()); u32(data.size.toLong())
+            u16(name.size); u16(0); u16(0) // name, extra, comment lengths
+            u16(0); u16(0); u32(0) // disk, internal/external attributes
+            u32(localOffsets[index].toLong())
+            bytes.write(name)
+        }
+        val centralSize = bytes.size() - centralOffset
+        u32(0x06054b50L) // end of central directory signature
+        u16(0); u16(0); u16(2); u16(2)
+        u32(centralSize.toLong()); u32(centralOffset.toLong()); u16(0)
+        file.writeBytes(bytes.toByteArray())
+    }
 
     @Test
     fun bundleContainsManifestFeaturesFindingsAndIntegrityWithMatchingHashes() {
@@ -74,12 +109,7 @@ class FusionAnalysisBundleExporterTest {
                 assertTrue(zip.getEntry("outliers.csv") != null)
                 assertTrue(zip.getEntry("sources.json") != null)
                 assertTrue(zip.getEntry("findings.json") != null)
-                assertTrue(zip.getEntry("assistance_requests.csv") != null)
                 assertTrue(zip.getEntry("integrity.json") != null)
-                val assistance = readEntry(zip, "assistance_requests.csv")
-                assertTrue(assistance.contains("force_psds_injection"))
-                assertTrue(assistance.contains("REQUEST_ATTEMPTED_UNVERIFIED"))
-                assertTrue(assistance.contains(",true,Provider command attempted; no independent completion receipt.,false"))
                 val features = readEntry(zip, "features.csv")
                 assertTrue(features.contains("wifi.rssi_dbm"))
                 assertTrue(features.contains("UNVERIFIED"))
@@ -94,12 +124,10 @@ class FusionAnalysisBundleExporterTest {
                 assertTrue(manifest.contains("SSID_BSSID_BLE_ADDRESS_NAME_RAW_MANUFACTURER_BYTES_OMITTED"))
                 val integrity = readEntry(zip, "integrity.json")
                 assertTrue(integrity.contains(receipt.entrySha256.getValue("features.csv")))
-                assertTrue(integrity.contains(receipt.entrySha256.getValue("assistance_requests.csv")))
-                assertTrue(manifest.contains("\"schemaVersion\":\"fusion-bundle/2\""))
-                assertTrue(manifest.contains("\"assistanceRequestCount\":1"))
+                assertTrue(zip.getEntry("assistance_requests.csv") == null)
+                assertTrue(manifest.contains("\"schemaVersion\":\"fusion-bundle/3\""))
                 assertEquals(1, receipt.rowCounts.getValue("features"))
                 assertEquals(1, receipt.rowCounts.getValue("findings"))
-                assertEquals(1, receipt.rowCounts.getValue("assistanceRequests"))
             }
         } finally {
             directory.deleteRecursively()
@@ -168,6 +196,21 @@ class FusionAnalysisBundleExporterTest {
             val validation = FusionAnalysisBundleExporter.validateZip(tampered)
             assertFalse(validation.isValid)
             assertTrue(validation.errors.any { it.contains("hash mismatch", ignoreCase = true) })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun validatorRejectsDuplicateEntryNames() {
+        val directory = Files.createTempDirectory("fusion-bundle-duplicate-entry").toFile()
+        try {
+            val duplicate = File(directory, "duplicate.zip")
+            writeDuplicateNameZip(duplicate)
+
+            val validation = FusionAnalysisBundleExporter.validateZip(duplicate)
+            assertFalse(validation.isValid)
+            assertTrue(validation.errors.any { it == "duplicate bundle entry: features.csv" })
         } finally {
             directory.deleteRecursively()
         }

@@ -88,6 +88,32 @@ class ResilientLocationContractRowTest {
         assertEquals("CLOCK_DOMAIN_MISMATCH", SnapshotFreshness.evaluate(sample, 1L).reason)
     }
 
+    @Test fun providerExpiresFromOriginalFixEvenWhenProjectionWasJustPublished() {
+        val anchor = now - 20 * S
+        val current = estimate(ts = now - S).copy(anchorTimestampMonotonicNs = anchor)
+        val decoded = ResilientLocationCodec.decode(ResilientLocationCodec.encode(current))
+        assertEquals(SnapshotDecodeResult.Valid(current), decoded)
+        assertTrue(SampleClient(row(decoded)).hasCurrentPosition)
+        val expired = ResilientLocationContract.row(decoded, now + 1L)
+        assertFalse(SampleClient(expired).hasCurrentPosition)
+        assertEquals("ANCHOR_AGE_EXCEEDED", expired["statusReason"])
+        assertEquals(1_000L, expired["ageMs"])
+        assertNull(expired["latitudeDeg"])
+        assertNull(expired["speedMps"])
+        assertNull(expired["longitudeDeg"])
+        assertEquals("STALE", row(SnapshotDecodeResult.Valid(observed(ts = now - 5 * S - 1L)))["status"])
+    }
+
+    @Test fun anchorMustBePositiveAndCannotPostdateEstimateOrBelongToAnObservation() {
+        for (invalid in listOf(
+            estimate().copy(anchorTimestampMonotonicNs = 0L),
+            estimate().copy(anchorTimestampMonotonicNs = now),
+            observed().copy(anchorTimestampMonotonicNs = now - 3 * S)
+        )) {
+            assertEquals("INVALID_ANCHOR_TIMESTAMP", ResilientLocationValidator.problem(invalid))
+        }
+    }
+
     @Test fun everyRowKey_isADeclaredColumn() {
         val keys = row(SnapshotDecodeResult.Valid(observed())).keys
         assertTrue(ResilientLocationContract.COLUMNS.toSet().containsAll(keys))

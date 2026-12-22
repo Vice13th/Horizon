@@ -87,7 +87,7 @@ fun EngineControlCenterScreen(
             val dynamicState = when (engine.id) {
                 HorizonEngineId.GNSS_CORE -> if (sessionActive) "SESSION ACTIVE" else "INTEGRATED / IDLE"
                 HorizonEngineId.FUSION -> "$fusionState / ${if (fusionSnapshotAvailable) "SNAPSHOT AVAILABLE" else "NO SNAPSHOT"}"
-                HorizonEngineId.NEURAL_LAB -> "SHADOW / RAW IMPORT ONLY"
+                HorizonEngineId.NEURAL_LAB -> "INTEGRATED / NO VALIDATED MODEL"
                 HorizonEngineId.MASTER_SOLVER_FVE -> "HOST PYTHON / NOT IN APK"
                 HorizonEngineId.ORBIT_CORE -> "MODULE PRESENT / PANEL PENDING"
             }
@@ -106,7 +106,7 @@ fun EngineControlCenterScreen(
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HorizonColors.surface, contentColor = HorizonColors.text)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("SCIENCE & RESEARCH WORKSPACE", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Open the existing Science Hub for separate Neural Lab and Orbital Systems workspaces.")
+                Text("Open the Science Hub for Orbital Systems. Neural intake and decision panels are integrated into Fusion.")
                 OutlinedButton(onClick = { onNavigate(17) }, modifier = Modifier.fillMaxWidth()) {
                     Text("OPEN SCIENCE HUB")
                 }

@@ -57,8 +57,10 @@ $manufacturer = (& $adb -s $Serial shell getprop ro.product.manufacturer).Trim()
 $release = (& $adb -s $Serial shell getprop ro.build.version.release).Trim()
 $sdk = (& $adb -s $Serial shell getprop ro.build.version.sdk).Trim()
 Write-Host "Device: $manufacturer $model / Android $release / API $sdk"
-if ($model -ne 'SM-A075F' -or $sdk -ne '36') {
-    throw "Unexpected target $model / API $sdk. Expected Samsung SM-A075F / API 36; no install was attempted."
+$sdkMajor = 0
+if ($sdk -match '^\d+$') { $sdkMajor = [int]$sdk }
+if ($model -ne 'SM-A075F' -or $sdkMajor -lt 36) {
+    throw "Unexpected target $model / API $sdk. Expected Samsung SM-A075F / API 36 or newer; no install was attempted."
 }
 
 # This updates only the verified V2 package ID; it does not uninstall or clear data.

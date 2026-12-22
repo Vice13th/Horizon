@@ -124,6 +124,28 @@ class MicrocontrollerControllerTest {
     }
 
     @Test
+    fun screenReentryRefreshPreservesAnExplicitLiveConnection() = runBlocking {
+        val transport = FakeTransport()
+        val controller = MicrocontrollerController(
+            transport = transport,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            timestampProvider = { 0L }
+        )
+        controller.refresh()
+        controller.connect("cp210x-1")
+        val status = controller.state.value.status
+        controller.refresh() // The screen can be disposed and recreated without closing this controller.
+        assertTrue(controller.state.value.connected)
+        assertEquals(status, controller.state.value.status)
+        assertEquals(1, transport.writes.size) // No implicit second HELLO or reconnect.
+        controller.sendPing()
+        assertEquals(2, transport.writes.size)
+        controller.disconnect()
+        assertFalse(controller.state.value.connected)
+        controller.close()
+    }
+
+    @Test
     fun disconnectClearsConnectedState() = runBlocking {
         val transport = FakeTransport()
         val controller = MicrocontrollerController(

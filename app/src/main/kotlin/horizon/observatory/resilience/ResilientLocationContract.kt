@@ -55,7 +55,14 @@ object SnapshotFreshness {
         val ageMs = deltaNs / 1_000_000L
         val isEstimate = snapshot.fixKind == ResilientFixKind.SHORT_HORIZON_ESTIMATE
         val maxAgeMs = if (isEstimate) policy.maxEstimateAgeMs else policy.maxObservedAgeMs
-        if (ageMs > maxAgeMs) return FreshnessVerdict(SnapshotStatus.STALE, ageMs, "MAX_AGE_EXCEEDED")
+        val limitNs = maxAgeMs * 1_000_000L
+        if (deltaNs > limitNs) return FreshnessVerdict(SnapshotStatus.STALE, ageMs, "MAX_AGE_EXCEEDED")
+        // A new projection must not give an old fix another full horizon. ageMs remains the
+        // snapshot age for contract v2 clients. Historical snapshots lack the anchor field.
+        val anchor = snapshot.anchorTimestampMonotonicNs
+        if (isEstimate && anchor != null && nowElapsedNs - anchor > limitNs) {
+            return FreshnessVerdict(SnapshotStatus.STALE, ageMs, "ANCHOR_AGE_EXCEEDED")
+        }
         if (isEstimate && snapshot.horizontalUncertaintyM > policy.maxEstimateUncertaintyM) {
             return FreshnessVerdict(SnapshotStatus.STALE, ageMs, "UNCERTAINTY_CEILING_EXCEEDED")
         }

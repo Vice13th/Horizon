@@ -167,6 +167,7 @@ class SessionIntegrityFinalizerTest {
         override fun observeAllSessions(): Flow<List<SessionEntity>> = emptyFlow()
         override fun observeSession(sessionId: String): Flow<SessionEntity?> = emptyFlow()
         override fun getObservations(sessionId: String): Flow<List<ObservationEntity>> = emptyFlow()
+        override fun observeRecentLogEvents(sessionId: String, limit: Int): Flow<List<ObservationEntity>> = emptyFlow()
         override suspend fun getObservationsSnapshot(sessionId: String): List<ObservationEntity> = error("unused")
         override suspend fun getObservationPage(sessionId: String, afterSequence: Long, limit: Int): List<ObservationEntity> = error("unused")
         override suspend fun getRecentObservationsSnapshot(sessionId: String, limit: Int): List<ObservationEntity> = error("unused")

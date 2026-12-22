@@ -13,6 +13,8 @@ import horizon.observatory.storage.room.ObservationDao
 import horizon.observatory.storage.room.ObservationWindowSnapshot
 import horizon.observatory.storage.room.SessionDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class SessionRepositoryImpl(
@@ -97,6 +99,12 @@ class SessionRepositoryImpl(
     override fun observeAllSessions(): Flow<List<SessionEntity>> = sessionDao.observeAllSessions()
     override fun observeSession(sessionId: String): Flow<SessionEntity?> = sessionDao.observeSession(sessionId)
     override fun getObservations(sessionId: String): Flow<List<ObservationEntity>> = observationDao.getObservationsOrderedForSession(sessionId)
+    override fun observeRecentLogEvents(sessionId: String, limit: Int): Flow<List<ObservationEntity>> {
+        require(limit > 0) { "Log event limit must be positive" }
+        return observationDao.observeRecentLogEvents(sessionId, limit)
+            .map { rows -> rows.asReversed() }
+            .distinctUntilChanged()
+    }
     override suspend fun getObservationsSnapshot(sessionId: String): List<ObservationEntity> = observationDao.getObservationsSnapshot(sessionId)
     override suspend fun getObservationPage(sessionId: String, afterSequence: Long, limit: Int): List<ObservationEntity> =
         observationDao.getObservationPage(sessionId, afterSequence, limit)

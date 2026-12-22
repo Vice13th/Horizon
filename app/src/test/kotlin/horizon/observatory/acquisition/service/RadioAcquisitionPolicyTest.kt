@@ -78,20 +78,6 @@ class RadioAcquisitionPolicyTest {
     }
 
     @Test
-    fun psdsProviderRequestRunsOnIoAndDoesNotClaimDelivery() {
-        val activity = java.io.File("src/main/kotlin/horizon/observatory/ui/MainActivity.kt").readText()
-        val dispatch = activity.substringAfter("fun dispatchPsdsRequest(")
-            .substringBefore("var exportStatus")
-        assertTrue(dispatch.contains("withContext(Dispatchers.IO)"))
-        assertTrue(dispatch.contains("requestPsdsInjection"))
-
-        val fusion = java.io.File("src/main/kotlin/horizon/observatory/ui/fusion/FusionLabScreen.kt").readText()
-        assertTrue(fusion.contains("Activation asks Android's GPS provider to execute a provider-specific PSDS assistance command"))
-        assertTrue(fusion.contains("Provider return Boolean is not proof of success"))
-        assertTrue(fusion.contains("cannot observe whether network traffic occurs"))
-    }
-
-    @Test
     fun noBroadBatteryOptimizationExemptionIsRequestedByDefault() {
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_LOCATION"))

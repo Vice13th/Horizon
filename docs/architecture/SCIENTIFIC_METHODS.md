@@ -56,7 +56,7 @@ Units: km, km/s, rad internally for astronomy; metres/seconds for navigation. St
 ## 8. Resilient location (continuity) â€” `resilience/`
 **Coasting / dead-reckoning bridge [P]** â€” constant-velocity projection from last trusted PVT:
 - Along-track distance `s = vÂ·t + Â½Â·aÂ·tÂ²`; if decelerating to rest, `t_eff = v/|a|` and `s â‰¥ 0`.
-- Uncertainty growth: `Ïƒ_h(t) = Ïƒâ‚€ + k_hÂ·t + Â½Â·a_unmodÂ·tÂ²` (defaults `k_h=1.5 m/s`, `a_unmod=0.5 m/sÂ²`); vertical `Ïƒ_v = Ïƒ_v0 + 1.0Â·t`; unknown heading while moving widens by `vÂ·t`.
+- Uncertainty growth: `Ïƒ_h(t) = Ïƒâ‚€ + k_hÂ·t + Â½Â·a_unmodÂ·tÂ²` (defaults `k_h=1.5 m/s`, `a_unmod=0.5 m/sÂ²`); vertical `Ïƒ_v = Ïƒ_v0 + 1.0Â·t`. Moving above 0.5 m/s without a course is rejected. At lower speeds a held position adds possible travel distance to horizontal uncertainty.
 - Hard ceilings: age â‰¤ 20 s, Ïƒ_h â‰¤ 150 m. Never invents heading or altitude; anchor timestamp never reset. Not validated inertial navigation (no IMU integration).
 
 **Multi-source consistency check**
@@ -64,7 +64,7 @@ Units: km, km/s, rad internally for astronomy; metres/seconds for navigation. St
 - Time skew gate `Î”t â‰¤ 2 s`, age gate â‰¤ 5 s.
 - Pairwise agreement test: `d_ij â‰¤ kÂ·âˆš(Ïƒ_iÂ² + Ïƒ_jÂ²)`, `k = 3` (â‰ˆ 3-sigma; provisional **[P]**) â€” outcomes Agree / Disagree / Insufficient.
 
-**Freshness, publish gate, contract v2** â€” monotonic-clock ageing, state machine (GNSS â†’ COASTING â†’ DEGRADED â†’ LOST), schema-versioned snapshot for external providers (permission-guarded ContentProvider).
+**Freshness, publish gate, contract v2** - A session starts in PARTIAL_GNSS pending an accepted fix. Only direct, non-mock, time-admitted GNSS fixes can enter the observed publication path and seed projections. A fix older than 5 seconds at writer ingress is stale. After a loss, the normal progression from FULL_GNSS is GNSS_DEGRADED, GNSS_LOST, then COASTING_ESTIMATE if supported. Events drive evaluation. The provider separately checks age at query time and withholds coordinates when stale. New estimates carry the original fix clock, so the 20-second horizon includes time already projected. Legacy snapshots without that clock retain the snapshot-age check. The permission-guarded provider keeps the v2 columns and reports snapshot age in ageMs.
 
 ## 9. Session analysis & GNSS correlation â€” `analysis/`
 - Vector magnitudes `â€–aâ€– = âˆš(xÂ²+yÂ²+zÂ²)` for sensor channels (NaN-safe).

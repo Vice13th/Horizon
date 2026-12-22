@@ -65,20 +65,20 @@ object HorizonEngineRegistry {
             route = 12,
             dependencies = setOf(HorizonEngineId.GNSS_CORE),
             inputContract = "Existing immutable committed session evidence and source summaries",
-            outputContract = "Versioned Fusion diagnostics snapshot and nine-panel projection",
-            limitation = "Fusion remains explicit-connect and diagnostics-only; it is not a qualified GNSS/INS estimator."
+            outputContract = "Versioned Fusion diagnostics, bounded decision tensor, and separately labelled advisory panels",
+            limitation = "Fusion remains diagnostics-only; no active neural model, qualified GNSS/INS estimator, or calibrated accuracy claim is available."
         ),
         HorizonEngineDescriptor(
             id = HorizonEngineId.NEURAL_LAB,
             title = "Neural Lab",
-            shortTitle = "Neural Lab",
+            shortTitle = "Neural Decision",
             runtime = HorizonEngineRuntime.ANDROID_IN_PROCESS,
             readiness = HorizonEngineReadiness.SHADOW_ONLY,
-            route = 16,
-            dependencies = emptySet(),
-            inputContract = "User-selected bounded GNSSLogger Raw CSV or approved research artifact",
-            outputContract = "Raw-import summary; future model outputs require independent versioned contracts",
-            limitation = "Model inference/training/export remains OFF/SHADOW pending licensing, labels, calibration and device gates."
+            route = 12,
+            dependencies = setOf(HorizonEngineId.FUSION),
+            inputContract = "Versioned feature tensor derived only from the same immutable committed Fusion window; optional CSV intake remains separate research context",
+            outputContract = "Separate advisory decision panels with explicit abstention, model readiness, and accuracy/error limitations",
+            limitation = "No validated inference runtime, model asset, labeled evaluation set, or calibration receipt is available; learned inference remains unavailable."
         ),
         HorizonEngineDescriptor(
             id = HorizonEngineId.MASTER_SOLVER_FVE,

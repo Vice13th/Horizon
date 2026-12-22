@@ -3,7 +3,8 @@ package horizon.observatory.resilience
 class NavigationContinuityStateMachine(
     private val transitionDebounceSamples: Int = 2
 ) {
-    var state: NavigationState = NavigationState.FULL_GNSS
+    // A session starts without an accepted fix. Status and sensor callbacks cannot establish one.
+    var state: NavigationState = NavigationState.PARTIAL_GNSS
         private set
     private var candidate: NavigationState? = null
     private var candidateCount = 0
