@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <lwip/sockets.h>
 #include <string.h>
 
 #if defined(__has_include)
@@ -10,6 +11,8 @@
 
 #include "config/BoardConfig.h"
 #include "HmnXor.h"
+#include "TrainerFp32.h"
+#include "BoardBle.h"
 #include "protocol/FrameCodec.h"
 #include "protocol/MessageTypes.h"
 
@@ -20,8 +23,20 @@ using namespace horizon::protocol;
 
 namespace {
 
+FrameStreamDecoder bleDecoder;
+SequenceTracker bleSequence;
+bool bleReply=false, bleHello=false;
 FrameStreamDecoder decoder;
 SequenceTracker commandSequence;
+FrameStreamDecoder tcpDecoder;
+SequenceTracker tcpSequence;
+WiFiServer tcpServer(3333);
+WiFiClient tcpClient;
+constexpr uint32_t kTcpHelloTimeoutMs = 5000;
+constexpr uint32_t kTcpIdleTimeoutMs = 30000;
+uint32_t tcpActivityMs = 0;
+bool tcpHello = false;
+bool tcpReply = false;
 uint32_t lastHeartbeatMs = 0;
 uint16_t heartbeatSequence = 1;
 bool accessPointStarted = false;
@@ -58,6 +73,14 @@ bool startConfiguredAccessPoint() {
 #endif
 }
 
+void closeTcpSession() {
+    tcpClient.stop();
+    tcpHello = false;
+    tcpActivityMs = 0;
+    tcpDecoder.reset();
+    tcpSequence.reset();
+}
+
 void sendFrame(uint8_t type, uint16_t sequence, const uint8_t* payload, uint16_t payloadLength) {
     Frame frame;
     frame.type = type;
@@ -73,7 +96,16 @@ void sendFrame(uint8_t type, uint16_t sequence, const uint8_t* payload, uint16_t
     uint8_t encoded[kMaxEncodedFrameBytes]{};
     size_t encodedLength = 0;
     if (encodeFrame(frame, encoded, sizeof(encoded), encodedLength)) {
-        Serial.write(encoded, encodedLength);
+        if (bleReply) {
+            boardBleSend(encoded, encodedLength);
+        } else if (tcpReply) {
+            // NetworkClient inherits Print::availableForWrite (always zero).
+            // Never wait behind a stalled peer or append to a partial frame.
+            const int fd = tcpClient.fd();
+            if (fd < 0 || ::send(fd, encoded, encodedLength, MSG_DONTWAIT) != static_cast<int>(encodedLength)) {
+                closeTcpSession();
+            }
+        } else Serial.write(encoded, encodedLength);
     }
 }
 
@@ -81,7 +113,7 @@ void sendCapabilities(uint16_t sequence) {
     uint8_t payload[17]{};
     payload[0] = kProtocolVersion;
     payload[1] = 1;  // Firmware major.
-    payload[2] = 2;  // Firmware 1.2: v1 USB protocol plus fixed HNN8 fixture.
+    payload[2] = 3;  // 1.3: read-only training telemetry, TCP and BLE.
     payload[3] = static_cast<uint8_t>(ESP.getChipRevision());
     writeU16(payload + 4, static_cast<uint16_t>(ESP.getCpuFreqMHz()));
     writeU32(payload + 6, ESP.getFlashChipSize());
@@ -102,22 +134,93 @@ void sendError(uint16_t sequence, uint8_t reason) {
     sendFrame(static_cast<uint8_t>(MessageType::Error), sequence, &reason, 1);
 }
 
+// Single writer on loopTask. The immutable HNN8 weights cannot be replaced by a trial.
+struct TrainingRun {
+    hmne::Trial trial{1};
+    uint8_t seed=1, passed=0, state=0;
+    float initial=0;
+    uint32_t started=0, elapsed=0, workUs=0, baselineHeap=0, minHeap=0;
+    uint8_t records[20][28]{};
+
+    void begin() {
+        started=millis();
+        baselineHeap=minHeap=ESP.getFreeHeap();
+    }
+    void tick() {
+        if (state) return;
+        const uint32_t start=micros();
+        if (trial.epoch==0) {
+            hmne::Model grad{};
+            unsigned n;
+            initial=hmne::evaluate(trial.model,grad,n);
+        }
+        minHeap=min(minHeap,ESP.getFreeHeap());
+        if (millis()-started>=60000u || minHeap<16384u) {
+            trial.cancel();
+            state=2;
+        }
+        for (int i=0;i<8 && trial.state==hmne::State::Running;i++) trial.step();
+        workUs+=micros()-start;
+        elapsed=millis()-started;
+        if (trial.state==hmne::State::Running) return;
+        if (trial.state==hmne::State::Passed) ++passed;
+        auto r=records[seed-1];
+        r[0]=seed; r[1]=uint8_t(trial.state); r[2]=trial.correct;
+        hmne::Model original=hmne::init(seed);
+        r[3]=memcmp(original.w,trial.model.w,sizeof(original.w))!=0;
+        writeU32(r+4,trial.epoch);
+        memcpy(r+8,&initial,4);
+        memcpy(r+12,&trial.loss,4);
+        writeU32(r+16,elapsed);
+        writeU32(r+20,baselineHeap);
+        writeU32(r+24,minHeap);
+        if (state || trial.state==hmne::State::Invalid) { state=2; return; }
+        if (seed==20) { state=passed>=19 ? 1 : 2; return; }
+        trial=hmne::Trial(++seed);
+        trial.loss=initial=0;
+    }
+    void report(uint16_t seq) {
+        uint8_t b[40]={'T','R','N','1',state,seed,passed,uint8_t(trial.correct)};
+        writeU32(b+8,trial.epoch);
+        memcpy(b+12,&initial,4);
+        memcpy(b+16,&trial.loss,4);
+        writeU32(b+20,elapsed);
+        writeU32(b+24,ESP.getFreeHeap());
+        writeU32(b+28,ESP.getMinFreeHeap());
+        writeU32(b+32,uxTaskGetStackHighWaterMark(nullptr));
+        writeU32(b+36,workUs);
+        sendFrame(uint8_t(MessageType::Ack),seq,b,sizeof(b));
+    }
+};
+TrainingRun training;
+
 void processFrame(const Frame& frame) {
+    SequenceTracker& sequence = bleReply ? bleSequence : tcpReply ? tcpSequence : commandSequence;
     if (frame.type == static_cast<uint8_t>(MessageType::Hello)) {
-        // HELLO starts a fresh USB serial session and re-synchronizes host sequence state.
-        commandSequence.reset();
-        commandSequence.accept(frame.sequence);
+        // HELLO resets only the requesting link.
+        if ((tcpReply || bleReply) && frame.payloadLength != 0) {
+            sendError(frame.sequence, 2);
+            return;
+        }
+        sequence.reset();
+        if (bleReply) bleHello=true;
+        if (tcpReply) {
+            tcpHello = true;
+            tcpActivityMs = millis();
+        }
+        sequence.accept(frame.sequence);
         sendCapabilities(frame.sequence);
         return;
     }
 
-    if (!commandSequence.accept(frame.sequence)) {
+    if ((bleReply && !bleHello) || (tcpReply && !tcpHello) || !sequence.accept(frame.sequence)) {
         sendError(frame.sequence, 1);  // Duplicate or out-of-order sequence.
         return;
     }
 
     switch (static_cast<MessageType>(frame.type)) {
         case MessageType::Ping:
+            if (tcpReply) tcpActivityMs = millis();
             sendFrame(
                 static_cast<uint8_t>(MessageType::Pong),
                 frame.sequence,
@@ -127,11 +230,22 @@ void processFrame(const Frame& frame) {
             break;
 
         case MessageType::Command:
-            // No model upload or peripheral commands. Only read-only HNN8 requests.
+            // Read-only diagnostics. Trial records are serial-only.
+            if (frame.payloadLength==4 && !memcmp(frame.payload,"TRN1",4)) {
+                if (tcpReply) tcpActivityMs=millis();
+                training.report(frame.sequence);
+                break;
+            }
+            if (!tcpReply && !bleReply && frame.payloadLength==5 &&
+                !memcmp(frame.payload,"TRN1",4) && frame.payload[4]>=1 && frame.payload[4]<=20) {
+                sendFrame(uint8_t(MessageType::Ack),frame.sequence,training.records[frame.payload[4]-1],28);
+                break;
+            }
             if ((frame.payloadLength != 4 && frame.payloadLength != 6) ||
                 memcmp(frame.payload, "HNN8", 4) != 0) {
                 sendError(frame.sequence, 2);
             } else if (frame.payloadLength == 4) {
+                if (tcpReply) tcpActivityMs = millis();
                 uint8_t status[9] = {'H', 'N', 'N', '8', 0};
                 status[4] = inferenceGridCrc == horizon::hmne::kGridCrc;
                 writeU32(status + 5, inferenceGridCrc);
@@ -139,6 +253,7 @@ void processFrame(const Frame& frame) {
             } else if (inferenceGridCrc != horizon::hmne::kGridCrc) {
                 sendError(frame.sequence, 4);
             } else {
+                if (tcpReply) tcpActivityMs = millis();
                 const int32_t logit = horizon::hmne::infer(static_cast<int8_t>(frame.payload[4]),
                                                          static_cast<int8_t>(frame.payload[5]));
                 uint8_t result[11]{};
@@ -157,11 +272,42 @@ void processFrame(const Frame& frame) {
 
 void serviceSerialInput() {
     Frame frame;
-    while (Serial.available() > 0) {
+    for (unsigned budget = 0; budget < 512 && Serial.available() > 0; ++budget) {
         const int next = Serial.read();
         if (next < 0) break;
         if (decoder.feed(static_cast<uint8_t>(next), frame)) processFrame(frame);
     }
+}
+
+void serviceTcpInput() {
+    if (!accessPointStarted) return;
+    // Only valid inbound requests extend the lease. A partial HELLO,
+    // malformed traffic and outbound heartbeats cannot monopolize the slot.
+    if (tcpClient.fd() >= 0) {
+        const uint32_t limit = tcpHello ? kTcpIdleTimeoutMs : kTcpHelloTimeoutMs;
+        if (!tcpClient.connected() || static_cast<uint32_t>(millis() - tcpActivityMs) >= limit) {
+            closeTcpSession();
+        }
+    }
+    if (tcpClient.fd() < 0) {
+        tcpClient = tcpServer.accept();
+        if (tcpClient.fd() < 0) return;
+        tcpActivityMs = millis();
+        tcpClient.setNoDelay(true);
+    }
+    Frame frame;
+    tcpReply = true;
+    for (unsigned budget = 0; budget < 512 && tcpClient.available() > 0; ++budget) {
+        const int next = tcpClient.read();
+        if (next < 0) break;
+        if (tcpDecoder.feed(static_cast<uint8_t>(next), frame)) {
+            processFrame(frame);
+            if (tcpClient.fd() < 0) break;
+        }
+    }
+    tcpReply = false;
+    // NetworkClient may stop itself on a socket read error.
+    if (tcpClient.fd() < 0) closeTcpSession();
 }
 
 void serviceHeartbeat() {
@@ -176,19 +322,47 @@ void serviceHeartbeat() {
     payload[4] = accessPointStarted ? static_cast<uint8_t>(WiFi.softAPgetStationNum()) : 0;
     writeU32(payload + 5, ESP.getFreeHeap());
     writeU32(payload + 9, ESP.getMinFreeHeap());
-    sendFrame(static_cast<uint8_t>(MessageType::Heartbeat), heartbeatSequence++, payload, sizeof(payload));
+    const uint16_t seq = heartbeatSequence++;
+    sendFrame(static_cast<uint8_t>(MessageType::Heartbeat), seq, payload, sizeof(payload));
+    if (tcpHello && tcpClient.connected()) {
+        tcpReply = true;
+        sendFrame(static_cast<uint8_t>(MessageType::Heartbeat), seq, payload, sizeof(payload));
+        tcpReply = false;
+    }
 }
 
 }  // namespace
+
+void boardBleReceive(int value) {
+    if (value<0) {
+        bleDecoder.reset();
+        bleSequence.reset();
+        bleHello=false;
+        return;
+    }
+    Frame f;
+    if (bleDecoder.feed(uint8_t(value),f)) {
+        bleReply=true;
+        processFrame(f);
+        bleReply=false;
+    }
+}
 
 void setup() {
     Serial.begin(horizon::board::kSerialBaud, SERIAL_8N1);
     inferenceGridCrc = horizon::hmne::gridCrc();
     accessPointStarted = startConfiguredAccessPoint();
+    if (accessPointStarted) tcpServer.begin();
+    boardBleBegin();
+    training.begin();
     lastHeartbeatMs = millis();
 }
 
 void loop() {
     serviceSerialInput();
+    serviceTcpInput();
+    boardBlePoll();
     serviceHeartbeat();
+    training.tick();
+    delay(1);
 }

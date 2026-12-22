@@ -9,8 +9,13 @@ package horizon.observatory.acquisition.gnss
  */
 internal data class GnssEventTimestamp(
     val elapsedRealtimeNanos: Long,
-    val source: String
-)
+    val source: String,
+    private val rejectedReceiverNs: Long? = null
+) {
+    // The existing delivery counters classify the advertised raw value, not the safe row index.
+    fun forDeliveryDiagnostics(): GnssEventTimestamp =
+        rejectedReceiverNs?.let { GnssEventTimestamp(it, "GNSS_CLOCK_ELAPSED_REALTIME") } ?: this
+}
 
 internal fun selectGnssEventTimestamp(
     apiLevel: Int,
@@ -19,6 +24,13 @@ internal fun selectGnssEventTimestamp(
     callbackElapsedRealtimeNanos: Long
 ): GnssEventTimestamp {
     if (apiLevel >= 29 && hasReceiverElapsedRealtime) {
+        if (receiverElapsedRealtimeNanos <= 0L || receiverElapsedRealtimeNanos > callbackElapsedRealtimeNanos) {
+            return GnssEventTimestamp(
+                elapsedRealtimeNanos = callbackElapsedRealtimeNanos,
+                source = "CALLBACK_RECEIPT_INVALID_RECEIVER_TIMESTAMP",
+                rejectedReceiverNs = receiverElapsedRealtimeNanos
+            )
+        }
         return GnssEventTimestamp(
             elapsedRealtimeNanos = receiverElapsedRealtimeNanos,
             source = "GNSS_CLOCK_ELAPSED_REALTIME"

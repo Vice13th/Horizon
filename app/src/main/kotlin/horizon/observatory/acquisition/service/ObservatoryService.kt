@@ -462,6 +462,8 @@ class ObservatoryService : Service() {
         try {
             source.start()
             suspend fun persistBatch(observations: List<RawObservation>) {
+                // LocationFixSource delivers a singleton. Raw measurement batches have different timing.
+                val fixCollectorNs = if (source === gnssFixSource) android.os.SystemClock.elapsedRealtimeNanos() else null
                 observations.forEach { observation ->
                     // Count flow delivery before writer-gate admission so STOP cannot hide a lost accepted row.
                     gnssAccounting.recordCollectorReceipt(observation.type)
@@ -470,13 +472,22 @@ class ObservatoryService : Service() {
                 val admitted = ProcessSessionWriterGate.instance.withWriter(sessionId) {
                     ingressMutex.withLock {
                         if (currentSessionId != sessionId) return@withLock
+                        val fixLockNs = fixCollectorNs?.let { android.os.SystemClock.elapsedRealtimeNanos() }
                         val published = mutableListOf<RawObservation>()
                         for (observation in observations) {
                             val seq = sequencer?.nextSequenceNumber() ?: return@withLock
                             val ingressNs = android.os.SystemClock.elapsedRealtimeNanos()
                             val stamped = observation.copy(
                                 sequenceNumber = seq,
-                                ingestionMonotonicTimestampNs = ingressNs
+                                ingestionMonotonicTimestampNs = ingressNs,
+                                payloadJson = if (fixCollectorNs != null && fixLockNs != null &&
+                                    observation.type == ObservationType.GNSS_FIX
+                                ) {
+                                    JSONObject(observation.payloadJson)
+                                        .put("collectorElapsedRealtimeNanos", fixCollectorNs)
+                                        .put("writerLockElapsedRealtimeNanos", fixLockNs)
+                                        .toString()
+                                } else observation.payloadJson
                             )
                             val resilienceUpdate = resilienceRuntime?.acceptAndReportFix(stamped, ::publishObservedGnssFix)
                             ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)

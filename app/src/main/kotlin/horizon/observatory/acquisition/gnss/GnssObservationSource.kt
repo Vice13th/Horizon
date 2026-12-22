@@ -114,7 +114,7 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
                 )
                 val eventElapsedNs = eventTimestamp.elapsedRealtimeNanos
                 // Receipt-time fallback is not receiver measurement time; persist the source on both row types.
-                deliveryDiagnostics.onMeasurementSourceTimestamp(eventTimestamp, callbackElapsedNs)
+                deliveryDiagnostics.onMeasurementSourceTimestamp(eventTimestamp.forDeliveryDiagnostics(), callbackElapsedNs)
                 offer(eventArgs.toClockObservation(eventElapsedNs, eventTimestamp.source, callbackElapsedNs))
                 eventArgs.measurements.forEach { measurement ->
                     offer(measurement.toRawObservation(eventElapsedNs, eventTimestamp.source, callbackElapsedNs))

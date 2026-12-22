@@ -58,6 +58,17 @@ public class HorizonDrSmoke {
         check(out.contains("8000 ms") && !out.contains("38.12"),"summary");
         for(long i=31;i<=36;i++) rt.accept(obs(ObservationType.GNSS_FIX,fix,i*s,i*s));
         check(rt.getNavigationState()==NavigationState.FULL_GNSS,"recovery");
+        ResilienceRuntime delayed = new ResilienceRuntime();
+        for(long i=1;i<=3;i++) delayed.accept(obs(ObservationType.GNSS_FIX,fix,i*s,i*s));
+        for(long i=1;i<=6;i++) delayed.accept(obs(ObservationType.SENSOR_ACCEL,"{}",8*s+i,8*s+i));
+        check(delayed.getNavigationState()==NavigationState.COASTING_ESTIMATE,"expected coasting");
+        delayed.accept(obs(ObservationType.GNSS_FIX,fix,8*s,12*s));
+        for(long i=1;i<=6;i++) {
+            delayed.accept(obs(ObservationType.SENSOR_ACCEL,"{}",12*s+i,12*s+i));
+            check(delayed.getNavigationState()!=NavigationState.FULL_GNSS &&
+                  delayed.getNavigationState()!=NavigationState.RECOVERY,"single late fix reused old streak");
+        }
+        System.out.println("ART delayed-fix regression PASS");
         System.out.println("ART smoke PASS: Android JSON, startup, mock, stale, "+n+" projections, expiry +1ns, redaction, recovery");
     }
 }

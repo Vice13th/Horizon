@@ -137,6 +137,12 @@ fun FusionLabScreen(
         modifier = Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "esp32-diagnostics") {
+            FusionCard(title = "NEURAL LAB // ESP32 DIAGNOSTICS") {
+                BoardDiagnosticsPanel()
+            }
+        }
+
         item(key = "analysis-status") {
             FusionCard(title = "ANALYSIS STATUS // CURRENT SESSION", fixedHeight = 144.dp) {
                 val stateText = when {

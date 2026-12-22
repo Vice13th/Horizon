@@ -39,3 +39,8 @@ Use relevant Context7, Exa, Firecrawl, Parallel, Consensus, ScholarGPT, SciSpace
 [Dead reckoning handoff](https://github.com/Vice13th/Horizon/blob/64de0a49bd6aa887c7b151496e3e44cfc49b96f4/docs/HANDOFF_DEAD_RECKONING_2026-12-22.md)
 [Deployment receipt](https://github.com/Vice13th/Horizon/blob/64de0a49bd6aa887c7b151496e3e44cfc49b96f4/docs/DEPLOYMENT_HIVE_2026-12-22.md)
 [Checkpoint](https://github.com/Vice13th/Horizon/blob/64de0a49bd6aa887c7b151496e3e44cfc49b96f4/docs/CHECKPOINT_2026-12-22.md)
+
+## Current checkpoint (2026-12-22)
+Historical results above remain unchanged. Current deployment, wireless compile evidence, open gates and next actions: https://github.com/Vice13th/Horizon/tree/feature/independent-wireless/docs/HANDOFF_WIRELESS_STAGE1_2026-12-22.md (local file: D:\HorizonBorn\Appsource\docs\HANDOFF_WIRELESS_STAGE1_2026-12-22.md). Branch publication not yet performed; use local file. Wireless candidate compiled, not flashed; BLE/Android wireless pending.
+
+Latest checkpoint: [HMNE 1.3](HANDOFF_HMNE13_2026-12-22.md).

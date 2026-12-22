@@ -51,9 +51,9 @@ with port:
     port.reset_input_buffer()
     port.write(b'\0')
     caps = request(1, 100, b'', 2)
-    if len(caps) != 17 or caps[:3] != bytes([1, 1, 2]) or caps[15] != 128:
-        raise RuntimeError('Expected v1 serial / firmware 1.2')
-    print('HELLO OK firmware 1.2, AP started', bool(caps[10]), flush=True)
+    if len(caps) != 17 or caps[:3] not in (bytes([1, 1, 2]), bytes([1, 1, 3])) or caps[15] != 128:
+        raise RuntimeError('Expected v1 serial / firmware 1.2 or 1.3')
+    print(f'HELLO OK firmware 1.{caps[2]}, AP started', bool(caps[10]), flush=True)
     if request(4, 101, b'horizon', 5) != b'horizon':
         raise RuntimeError('echo mismatch')
     status = request(6, 102, b'HNN8', 7)
@@ -74,6 +74,30 @@ with port:
         if n < 4:
             print('XOR', x // 127, y // 127, '=>', reply[-1], 'logit', logit)
     print(len(cases), 'individual logits and decisions verified', flush=True)
+    if caps[2] == 3:
+        seq = 250
+        deadline = time.monotonic() + 65
+        while True:
+            status = request(6, seq, b'TRN1', 7)
+            magic, state, seed, passed, correct, steps, initial, loss, elapsed, heap, minimum, stack, work = struct.unpack('<4s4BIffIIIII', status)
+            seq += 1
+            if magic != b'TRN1' or time.monotonic() >= deadline:
+                raise RuntimeError('invalid or stalled trainer')
+            if state:
+                break
+            time.sleep(.25)
+        print('training state,passed,elapsed_ms,free,min,stack,slice_us', state,passed,elapsed,heap,minimum,stack,work)
+        wins = 0
+        for expected in range(1,21):
+            data = request(6, seq, b'TRN1' + bytes([expected]), 7)
+            seq += 1
+            i, code, ok, changed, epochs, start, end, ms, baseline, low = struct.unpack('<4BIffIII', data)
+            print('trial', i, code, ok, changed, epochs, round(start,7), round(end,7), ms, baseline, low)
+            if i != expected or not changed or not 0 < epochs <= 10000:
+                raise RuntimeError('invalid training evidence')
+            wins += code == 1 and ok == 4 and 0 <= end < .05 < start
+        if state != 1 or wins != passed or wins < 19:
+            raise RuntimeError('training acceptance failed')
     deadline = time.monotonic() + 12
     while True:
         hb = receive(deadline)

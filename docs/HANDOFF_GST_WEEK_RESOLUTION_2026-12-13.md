@@ -104,3 +104,6 @@ This addendum supersedes the earlier "follow-up edits must be committed" and "no
 - This device run verifies acquisition/lifecycle only. It does not establish a successful fix, accuracy, integrity, controlled outdoor RF behavior, or on-device validity of the newly isolated diagnostic modules. Absolute GST anchoring, time conversions, independent Galileo capture replay and the complete raw-to-PVT path remain open.
 
 See the [GNSS workstream validation receipt](GNSS_WORKSTREAM_VALIDATION_2026-12-13.md) for exact evidence and boundaries. The versioned local package is retained under `D:\HorizonObservatoryLab\reports\gst\`; the earlier `gst-week-resolution-2026-12-12` and `handoff-packages` archives remain historical and unmodified.
+
+## Current checkpoint (2026-12-22)
+Historical results above remain unchanged. Current deployment, wireless compile evidence, open gates and next actions: https://github.com/Vice13th/Horizon/tree/feature/independent-wireless/docs/HANDOFF_WIRELESS_STAGE1_2026-12-22.md (local file: D:\HorizonBorn\Appsource\docs\HANDOFF_WIRELESS_STAGE1_2026-12-22.md). Branch publication not yet performed; use local file. Wireless candidate compiled, not flashed; BLE/Android wireless pending.

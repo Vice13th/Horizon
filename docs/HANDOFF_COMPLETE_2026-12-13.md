@@ -110,3 +110,6 @@ These are blocked where the required source captures, independent anchors, ephem
 - [ ] Keep GST and PVT claims gated until independent reference data and truth are available.
 - [ ] Regenerate the local clean source/artifact package after any source change; include a package manifest and SHA-256 checksums, and preserve earlier dated packages unchanged.
 - [ ] Leave ESP32/firmware unchanged unless explicitly re-scoped.
+
+## Current checkpoint (2026-12-22)
+Historical results above remain unchanged. Current deployment, wireless compile evidence, open gates and next actions: https://github.com/Vice13th/Horizon/tree/feature/independent-wireless/docs/HANDOFF_WIRELESS_STAGE1_2026-12-22.md (local file: D:\HorizonBorn\Appsource\docs\HANDOFF_WIRELESS_STAGE1_2026-12-22.md). Branch publication not yet performed; use local file. Wireless candidate compiled, not flashed; BLE/Android wireless pending.

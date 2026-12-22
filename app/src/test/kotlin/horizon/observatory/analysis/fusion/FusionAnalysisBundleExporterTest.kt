@@ -84,6 +84,47 @@ class FusionAnalysisBundleExporterTest {
         file.writeBytes(bytes.toByteArray())
     }
 
+    private fun validateEntries(vararg entries: Pair<String, Int>): FusionBundleValidation {
+        val file = Files.createTempFile("fusion-limits", ".zip").toFile()
+        try {
+            val block = ByteArray(8192) { 32 }
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                for ((name, size) in entries) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    repeat(size / block.size) { zip.write(block) }
+                    zip.write(block, 0, size % block.size)
+                    zip.closeEntry()
+                }
+            }
+            return FusionAnalysisBundleExporter.validateZip(file)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun rejectsOversizeInflatedMember() {
+        val result = validateEntries("features.csv" to (4 * 1024 * 1024 + 1))
+        assertFalse(result.isValid)
+        assertTrue(result.errors.any { it.contains("entry exceeds size limit") })
+    }
+
+    @Test
+    fun exactMemberSizesStillCountAgainstAggregateLimit() {
+        val max = 4 * 1024 * 1024
+        val result = validateEntries("features.csv" to max, "outliers.csv" to max, "associations.csv" to 1)
+        assertFalse(result.isValid)
+        assertTrue(result.errors.any { it.contains("bundle exceeds total size limit") })
+    }
+
+    @Test
+    fun rejectsUnexpectedMemberAndExcessiveCount() {
+        val unknown = validateEntries("other.csv" to 1)
+        assertTrue(unknown.errors.any { it.contains("unexpected bundle entry") })
+        val tooMany = validateEntries(*Array(8) { "entry-$it" to 1 })
+        assertTrue(tooMany.errors.any { it.contains("too many bundle entries") })
+    }
+
     @Test
     fun bundleContainsManifestFeaturesFindingsAndIntegrityWithMatchingHashes() {
         val directory = Files.createTempDirectory("fusion-bundle-test").toFile()

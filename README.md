@@ -142,3 +142,7 @@ The [documentation index](docs/README.md) links the full engineering set:
 - [Source/test traceability](docs/TRACEABILITY_MATRIX.md)
 - [Glossary](docs/GLOSSARY.md)
 - [Dependency versions, licenses and SBOM/locking gaps](docs/DEPENDENCIES_AND_LICENSES.md)
+
+## Latest engineering checkpoint
+
+See [HMNE 1.3 integration and limitations](docs/HANDOFF_HMNE13_2026-12-22.md) and [GNSS/DR validation](docs/N01_N02_VALIDATION_2026-12-22.md). The board now runs an independent FP32 XOR benchmark alongside immutable INT8 inference; Android exposes read-only TCP/BLE diagnostics. This is not neural navigation inference. BLE reconnect remains open.

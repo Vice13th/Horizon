@@ -93,3 +93,6 @@ The full test gate is:
 - Receiver-reported GNSS acquisition and Android provider SV counts are not independently validated PVT or accuracy.
 - A successful APK build/install does not qualify navigation science, RF performance, release signing, or attached-board operation.
 - The debug APK is for development and testing only.
+
+## Current checkpoint (2026-12-22)
+Historical results above remain unchanged. Current deployment, wireless compile evidence, open gates and next actions: https://github.com/Vice13th/Horizon/tree/feature/independent-wireless/docs/HANDOFF_WIRELESS_STAGE1_2026-12-22.md (local file: D:\HorizonBorn\Appsource\docs\HANDOFF_WIRELESS_STAGE1_2026-12-22.md). Branch publication not yet performed; use local file. Wireless candidate compiled, not flashed; BLE/Android wireless pending.

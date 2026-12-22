@@ -210,6 +210,12 @@ class ResilienceRuntime(
         val healthy = !lost && trusted != null && trusted.horizontalUncertaintyM <= pvtPolicy.healthyHorizontalUncertaintyM
         val partial = !lost && hadGnssEvidence && trusted == null
         val degraded = !lost && hadGnssEvidence && !healthy && !partial
+        // A delayed but admissible fix may be within staleAfterMs of the old source time.
+        // Once freshness has actually lapsed, only post-loss fixes can qualify recovery.
+        if (lost) {
+            consecutiveHealthyPvt = 0
+            pvtStreakStartNs = null
+        }
         val recoveryReady = !lost && healthy && pvtNs != null &&
             consecutiveHealthyPvt >= pvtPolicy.recoveryMinConsecutiveFixes &&
             pvtStreakStartNs?.let { pvtNs - it >= ms(pvtPolicy.recoveryMinDwellMs) } == true

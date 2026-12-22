@@ -149,6 +149,9 @@ object FusionAnalysisBundleExporter {
         return FusionBundleReceipt(outputFile, hashes, counts)
     }
 
+    private const val MAX_ENTRY_BYTES = 4 * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 8 * 1024 * 1024
+
     fun validateZip(inputFile: File): FusionBundleValidation {
         val errors = mutableListOf<String>()
         val actualCounts = linkedMapOf<String, Int>()
@@ -156,23 +159,41 @@ object FusionAnalysisBundleExporter {
             return FusionBundleValidation(false, listOf("bundle file does not exist"), emptyMap())
         }
         try {
+            // Fusion v3 has seven fixed members. Bound the archive before opening its directory,
+            // then enforce 4 MiB/member and 8 MiB total on bytes actually inflated.
+            require(inputFile.length() <= MAX_TOTAL_BYTES + 1024 * 1024) { "archive exceeds size limit" }
             ZipFile(inputFile).use { zip ->
-                val contents = linkedMapOf<String, String>()
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    // ZIPs can be supplied from outside the app. Reject duplicate names rather than
-                    // letting map overwrite semantics hide an ambiguous/malicious entry.
-                    if (contents.containsKey(entry.name)) {
-                        errors += "duplicate bundle entry: ${entry.name}"
-                        continue
-                    }
-                    contents[entry.name] = zip.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
-                }
                 val required = listOf(
                     "manifest.json", "features.csv", "associations.csv", "outliers.csv",
                     "sources.json", "findings.json", "integrity.json"
                 )
+                require(zip.size() <= required.size) { "too many bundle entries" }
+                val contents = linkedMapOf<String, String>()
+                val digests = mutableMapOf<String, String>()
+                var remaining = MAX_TOTAL_BYTES
+                val buffer = ByteArray(8192)
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    require(entry.name in required) { "unexpected bundle entry" }
+                    if (entry.name in contents) {
+                        return FusionBundleValidation(false, listOf("duplicate bundle entry: ${entry.name}"), emptyMap())
+                    }
+                    val output = java.io.ByteArrayOutputStream()
+                    zip.getInputStream(entry).use { stream ->
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            require(count <= MAX_ENTRY_BYTES - output.size()) { "entry exceeds size limit" }
+                            require(count <= remaining) { "bundle exceeds total size limit" }
+                            remaining -= count
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    val bytes = output.toByteArray()
+                    digests[entry.name] = sha256(bytes)
+                    contents[entry.name] = bytes.decodeToString(throwOnInvalidSequence = true)
+                }
                 required.filterNot(contents::containsKey).forEach { errors += "missing required entry: $it" }
 
                 val integrity = contents["integrity.json"]?.let(::JSONObject)
@@ -188,7 +209,7 @@ object FusionAnalysisBundleExporter {
                             errors += "hash references missing entry: $name"
                         } else {
                             val expected = hashes.optString(name)
-                            val actual = sha256(content.toByteArray(Charsets.UTF_8))
+                            val actual = digests.getValue(name)
                             if (expected != actual) errors += "hash mismatch for $name"
                         }
                     }
