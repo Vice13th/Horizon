@@ -110,10 +110,12 @@ class MicrocontrollerController(
             log("usb", "scan_failed", it.javaClass.simpleName)
             emptyList()
         }
-        mutableState.value = mutableState.value.copy(
+        val current = mutableState.value
+        // A screen re-entry must not overwrite the live heartbeat/status of an active link.
+        mutableState.value = current.copy(
             devices = devices,
-            selectedDeviceId = mutableState.value.selectedDeviceId?.takeIf { id -> devices.any { it.id == id } } ?: devices.firstOrNull()?.id,
-            status = if (devices.isEmpty()) "No supported CP210x device found" else "Found " + devices.size + " CP210x device(s)"
+            selectedDeviceId = current.selectedDeviceId?.takeIf { id -> devices.any { it.id == id } } ?: devices.firstOrNull()?.id,
+            status = if (current.connected) current.status else if (devices.isEmpty()) "No supported CP210x device found" else "Found " + devices.size + " CP210x device(s)"
         )
         log("usb", "scan_complete", "supported_devices=${devices.size}")
     }

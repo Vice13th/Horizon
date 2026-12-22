@@ -365,6 +365,83 @@ class GnssDeliveryDiagnosticsTest {
         ).any { it.contains("accepted=1 collected=0") })
     }
 
+    @Test
+    fun sourceCallbackDelayIsCountedOnlyWithValidReceiverClock() {
+        val diagnostics = GnssDeliveryDiagnostics()
+        diagnostics.onMeasurementsCallback(2, 7_000_000_000L)
+        diagnostics.onMeasurementSourceTimestamp(
+            GnssEventTimestamp(1_000_000_000L, "GNSS_CLOCK_ELAPSED_REALTIME"),
+            7_000_000_000L
+        )
+        diagnostics.onMeasurementSourceTimestamp(
+            GnssEventTimestamp(1L, "CALLBACK_RECEIPT_CLOCK_FIELD_UNAVAILABLE"),
+            7_000_000_000L
+        )
+        diagnostics.onMeasurementSourceTimestamp(
+            GnssEventTimestamp(9_000_000_000L, "GNSS_CLOCK_ELAPSED_REALTIME"),
+            7_000_000_000L
+        )
+        val timing = diagnostics.snapshot().getJSONObject("timing")
+        assertEquals(7_000_000_000L, timing.getLong("firstMeasurementsCallbackNs"))
+        assertEquals(1_000_000_000L, timing.getLong("lastReceiverSourceNs"))
+        assertEquals(1L, timing.getLong("receiverTimestampCallbacks"))
+        assertEquals(1L, timing.getLong("receiverTimestampUnavailableCallbacks"))
+        assertEquals(1L, timing.getLong("invalidReceiverTimestampCallbacks"))
+        assertEquals(6_000_000_000L, timing.getLong("maxReceiverToCallbackDelayNs"))
+        assertEquals(1L, timing.getLong("receiverToCallbackDelayAtLeast5s"))
+        assertEquals("RECEIVER_TO_CALLBACK_DELAY_OBSERVED", timing.getString("interpretation"))
+    }
+
+    @Test
+    fun dropsAreBackpressureNotRfOutageAndNoCallbacksRemainUnknown() {
+        val diagnostics = GnssDeliveryDiagnostics()
+        assertEquals("NO_CALLBACKS_CAUSE_UNKNOWN", diagnostics.snapshot()
+            .getJSONObject("timing").getString("interpretation"))
+        assertTrue(diagnostics.snapshot().getJSONObject("timing").isNull("lastMeasurementsCallbackNs"))
+        diagnostics.recordDelivery(ObservationType.GNSS_RAW_MEASUREMENT, false,
+            GnssDeliveryDiagnostics.FailureReason.CHANNEL_FULL)
+        val timing = diagnostics.snapshot().getJSONObject("timing")
+        assertEquals("CHANNEL_BACKPRESSURE_OBSERVED", timing.getString("interpretation"))
+        assertEquals("ANDROID_ELAPSED_REALTIME_NANOS_SAME_BOOT", timing.getString("clockDomain"))
+        diagnostics.resetForSession()
+        assertEquals("NO_CALLBACKS_CAUSE_UNKNOWN", diagnostics.snapshot()
+            .getJSONObject("timing").getString("interpretation"))
+    }
+
+    @Test
+    fun boundedChannelCountsOverflowWithoutDroppingPreviouslyAcceptedRow() {
+        val diagnostics = GnssDeliveryDiagnostics()
+        val channel = Channel<Int>(capacity = GNSS_CALLBACK_CAPACITY)
+        repeat(GNSS_CALLBACK_CAPACITY) { index ->
+            assertTrue(recordGnssTrySend(diagnostics, ObservationType.GNSS_RAW_MEASUREMENT) {
+                channel.trySend(index)
+            }.isSuccess)
+        }
+        repeat(3) {
+            assertFalse(recordGnssTrySend(diagnostics, ObservationType.GNSS_RAW_MEASUREMENT) {
+                channel.trySend(-1)
+            }.isSuccess)
+        }
+        val counters = diagnostics.snapshot().getJSONObject("deliveryByObservationType")
+            .getJSONObject("GNSS_RAW_MEASUREMENT")
+        assertEquals(GNSS_CALLBACK_CAPACITY.toLong(), counters.getLong("accepted"))
+        assertEquals(3L, counters.getLong("channelFull"))
+        assertEquals(GNSS_CALLBACK_CAPACITY + 3L, counters.getLong("attempted"))
+        repeat(GNSS_CALLBACK_CAPACITY) { index -> assertEquals(index, channel.tryReceive().getOrThrow()) }
+        assertFalse(channel.tryReceive().isSuccess)
+        channel.close()
+    }
+
+    @Test
+    fun unavailableReceiverTimeNeverClaimsProcessingOrRfOutage() {
+        val diagnostics = GnssDeliveryDiagnostics()
+        diagnostics.onMeasurementsCallback(0, 42L)
+        diagnostics.onMeasurementSourceTimestamp(
+            GnssEventTimestamp(42L, "CALLBACK_RECEIPT_API_UNAVAILABLE"), 42L)
+        assertEquals("RECEIVER_TIME_UNAVAILABLE", diagnostics.snapshot().getJSONObject("timing")
+            .getString("interpretation"))
+    }
+
     private fun pipelineDiagnostics(
         attempted: Int,
         accepted: Int,

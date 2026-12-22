@@ -107,7 +107,9 @@ data class FusionMultimodalEvidenceModel(
     val availability: FusionDashboardAvailability,
     val features: List<FusionFeatureValue>,
     val associations: List<TemporalAssociation>,
-    val truncatedAssociationsCount: Int
+    val truncatedAssociationsCount: Int,
+    val totalAssociationCount: Int? = null,
+    val omittedForDisplayCount: Int = 0
 )
 
 data class FusionProcessingModel(
@@ -229,6 +231,8 @@ object FusionDashboardPanelModelMapper {
         val sources = if (snapshotAvailable) snapshot.sourceSummaries else emptyList()
         val features = if (snapshotAvailable) snapshot.features else emptyList()
         val associations = if (snapshotAvailable) snapshot.temporalAssociations else emptyList()
+        val displayedAssociations = associations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT)
+        val displayOmissions = associations.size - displayedAssociations.size
         val outliers = if (snapshotAvailable) snapshot.outlierCandidates else emptyList()
         val findings = if (snapshotAvailable) snapshot.findings else emptyList()
         val truncatedAssociations = if (snapshotAvailable) snapshot.truncatedAssociationsCount else 0
@@ -298,8 +302,10 @@ object FusionDashboardPanelModelMapper {
                     else -> FusionDashboardAvailability.AVAILABLE
                 },
                 features = features,
-                associations = associations,
-                truncatedAssociationsCount = truncatedAssociations
+                associations = displayedAssociations,
+                truncatedAssociationsCount = truncatedAssociations,
+                totalAssociationCount = countOrNull(associations.size),
+                omittedForDisplayCount = displayOmissions
             ),
             processing = FusionProcessingModel(
                 availability = snapshotAvailability,
@@ -325,13 +331,9 @@ object FusionDashboardPanelModelMapper {
                     else -> FusionDashboardAvailability.AVAILABLE
                 },
                 sources = sources,
-                associations = associations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT),
+                associations = displayedAssociations,
                 totalAssociationCount = countOrNull(associations.size),
-                omittedForDisplayCount = if (snapshotAvailable) {
-                    (associations.size - PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT).coerceAtLeast(0)
-                } else {
-                    0
-                },
+                omittedForDisplayCount = displayOmissions,
                 truncatedAssociationsCount = truncatedAssociations
             ),
             integrityDiagnostics = FusionIntegrityDiagnosticsModel(

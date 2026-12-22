@@ -21,11 +21,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,19 +32,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import horizon.observatory.acquisition.microcontroller.MicrocontrollerController
-import horizon.observatory.acquisition.microcontroller.MicrocontrollerDiagnosticsRecorder
-import horizon.observatory.acquisition.microcontroller.UsbSerialTransport
-import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
-fun MicrocontrollerControlScreen(onBack: () -> Unit) {
+fun MicrocontrollerControlScreen(onBack: () -> Unit, controller: MicrocontrollerController) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val diagnosticsRecorder = remember(context) { MicrocontrollerDiagnosticsRecorder(File(context.filesDir, "microcontroller-diagnostics")) }
-    val controller = remember(context, coroutineScope, diagnosticsRecorder) {
-        MicrocontrollerController(UsbSerialTransport(context), coroutineScope, diagnosticsRecorder = diagnosticsRecorder)
-    }
     val state by controller.state.collectAsStateWithLifecycle()
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
@@ -64,7 +55,6 @@ fun MicrocontrollerControlScreen(onBack: () -> Unit) {
         }
     }
 
-    DisposableEffect(controller) { onDispose { controller.close() } }
     LaunchedEffect(controller) { runCatching { controller.refresh() } }
 
     LazyColumn(
@@ -76,7 +66,7 @@ fun MicrocontrollerControlScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = onBack) { Text("BACK") }
                 Column(Modifier.weight(1f)) {
                     Text("MICROCONTROLLER LINK", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("USB Host · CP210x · 115200 8N1", style = MaterialTheme.typography.labelSmall)
+                    Text("USB Host · CP210x · 115200 8N1 · stays connected across sections until Disconnect or app activity closes", style = MaterialTheme.typography.labelSmall)
                 }
                 OutlinedButton(onClick = { coroutineScope.launch { controller.refresh() } }) { Text("REFRESH") }
             }

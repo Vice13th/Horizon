@@ -1,0 +1,20 @@
+# N01 — GNSS source, callback and ingress timing
+
+## Scope and evidence
+
+This change is limited to GNSS acquisition source code, GNSS diagnostics and local JVM tests. It does **not** change firmware, MainActivity, the session writer or shared build scripts. No device run, receiver validation, accuracy evaluation or RF measurement is claimed. Do not publish raw tracks, coordinates or session identifiers in reports.
+
+## Timestamp interpretation
+
+- GNSS measurement and clock rows retain `eventElapsedRealtimeNanos` and `eventTimestampSource`. On API 29+ when Android advertises the receiver clock's elapsed-realtime field, this is the **receiver source timestamp**; otherwise the existing fallback is callback receipt time, explicitly labelled `CALLBACK_RECEIPT_*`.
+- Both row payloads now carry `callbackElapsedRealtimeNanos`, sampled at the start of the measurements callback. Status, navigation-message and antenna-info payloads carry callback time and `sourceTimestampSource=CALLBACK_RECEIPT_NO_RECEIVER_TIMESTAMP`: these APIs provide no independently comparable source timestamp here. Antenna rows in the same callback share its receipt time; initial antenna rows use the sampling time. The existing `RawObservation.monotonicTimestampNs` semantics stay unchanged.
+- The service already records `ingestionMonotonicTimestampNs` on each observation under the serialized writer gate. It is **writer ingress**, not callback delivery or physical receiver time. Compare source→callback and callback→ingress on one boot only, using the same elapsed-realtime clock domain. Receiver timestamp availability and domain validity must be checked before subtracting. Source→callback latency is unobservable on fallback rows; writer ingress can be delayed by batching and other writers.
+- `gnssDeliveryDiagnostics.timing` records the first/last measurement callback, latest valid receiver source timestamp, latest callback timestamps by API, counts of valid/unavailable/invalid receiver times, and maximum valid source→callback delay. Counters and first/last callback stamps are session-scoped, and the latter are not guaranteed to represent every callback if an Android registration fails. A >=5 s source→callback count identifies *observed delivery delay*, not its cause. The timing interpretation is deliberately conservative: `NO_CALLBACKS_CAUSE_UNKNOWN`, `RECEIVER_TIME_UNAVAILABLE`, `NO_DELAY_OBSERVED_RF_UNDETERMINED`, `RECEIVER_TO_CALLBACK_DELAY_OBSERVED`, `CHANNEL_BACKPRESSURE_OBSERVED` or both. None asserts `RF_OUTAGE`.
+
+## Queue behavior
+
+The source's existing `callbackFlow.buffer(GNSS_CALLBACK_CAPACITY)` has a finite 512-row queue and uses nonblocking `trySend`: callbacks never wait for the writer, and a saturated queue drops new rows (not oldest accepted rows). Per-type diagnostics count attempts, accepted, `channelFull` drops and `channelClosed` rejects separately; downstream collector, enqueue and persisted-row reconciliation remains unchanged. Status/antenna/navigation and clock/measurement rows compete for that same capacity. A full queue is evidence of downstream backpressure, **not** RF failure. Closing the session may reject callbacks as `channelClosed`; those also must not be called RF loss. `schemaVersion` on the additive diagnostics JSON is 2; previous fields are preserved.
+
+## Known gap / next validation
+
+This scoped change does not instrument collector-receipt time: the existing service stamps serialized writer ingress and is outside this ownership scope. A long callback→ingress interval combines queue residence, batching, writer-gate wait and persistence-path scheduling; this patch cannot isolate those components. Source absence cannot prove receiver RF outage: permission, provider state, OS throttling, executor scheduling and stream lifecycle are alternatives. Compare timing and queue drops over same-boot field sessions (including screen-off and contention), restart/reboot separately, and use independent synchronized truth for any eventual navigation accuracy claim. Keep raw tracks private.

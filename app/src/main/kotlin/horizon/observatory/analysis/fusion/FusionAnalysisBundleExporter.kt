@@ -161,6 +161,12 @@ object FusionAnalysisBundleExporter {
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
+                    // ZIPs can be supplied from outside the app. Reject duplicate names rather than
+                    // letting map overwrite semantics hide an ambiguous/malicious entry.
+                    if (contents.containsKey(entry.name)) {
+                        errors += "duplicate bundle entry: ${entry.name}"
+                        continue
+                    }
                     contents[entry.name] = zip.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
                 }
                 val required = listOf(

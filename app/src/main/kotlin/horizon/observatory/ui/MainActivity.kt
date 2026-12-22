@@ -169,6 +169,15 @@ private const val MICROCONTROLLER_MENU_ITEM = -100
 private const val RETIRED_SECTION_ID = 19
 
 class MainActivity : ComponentActivity() {
+    // An explicit USB connection outlives navigation, but not the activity that owns its UI.
+    private val microcontrollerSession = lazy {
+        horizon.observatory.acquisition.microcontroller.MicrocontrollerSession(applicationContext)
+    }
+
+    override fun onDestroy() {
+        if (microcontrollerSession.isInitialized()) microcontrollerSession.value.close()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -884,6 +893,7 @@ class MainActivity : ComponentActivity() {
                     )
                     4 -> MoreScreen(
                         onNavigate = { navigateToSection(it) },
+                        microcontrollerController = microcontrollerSession.value.controller,
                         hasCompletedSession = exportSession != null || sessions.any { it.lifecycleState == "COMPLETED" || it.lifecycleState == "CRASH_CLOSED" }
                     )
                     5 -> CellularScreen(observations, analysis)
@@ -1472,11 +1482,18 @@ private fun SessionControls(
 }
 
 @Composable
-private fun MoreScreen(onNavigate: (Int) -> Unit, hasCompletedSession: Boolean) {
+private fun MoreScreen(
+    onNavigate: (Int) -> Unit,
+    microcontrollerController: horizon.observatory.acquisition.microcontroller.MicrocontrollerController,
+    hasCompletedSession: Boolean
+) {
     var showMicrocontroller by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showMicrocontroller) { showMicrocontroller = false }
     if (showMicrocontroller) {
-        MicrocontrollerControlScreen(onBack = { showMicrocontroller = false })
+        MicrocontrollerControlScreen(
+            onBack = { showMicrocontroller = false },
+            controller = microcontrollerController
+        )
         return
     }
 

@@ -413,8 +413,10 @@ fun FusionLabScreen(
         item {
             FusionCard(title = "F1 · FUSION TOPOLOGY EXPLORER") {
                 Text("Source groups: ${snapshot.sourceSummaries.size} · Feature definitions observed: ${snapshot.features.map { it.featureId }.distinct().size}")
-                Text("Temporal edges: ${snapshot.temporalAssociations.size} · Capped/omitted edges: ${snapshot.truncatedAssociationsCount}")
-                snapshot.temporalAssociations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT).forEach { edge ->
+                val displayedEdges = snapshot.temporalAssociations.take(PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT)
+                val omittedForDisplay = snapshot.temporalAssociations.size - displayedEdges.size
+                Text("Temporal edges: ${snapshot.temporalAssociations.size} retained · showing ${displayedEdges.size}/${PanelScopePolicy.FUSION_TEMPORAL_ASSOCIATION_LIMIT} · display omitted: $omittedForDisplay · engine omitted: ${snapshot.truncatedAssociationsCount}")
+                displayedEdges.forEach { edge ->
                     Text(
                         "${edge.leftSource} #${edge.leftObservationId} ↔ ${edge.rightSource} #${edge.rightObservationId} · Δ ${edge.deltaNs / 1_000_000.0} ms",
                         style = MaterialTheme.typography.bodySmall,
@@ -647,7 +649,7 @@ private fun FusionDashboardPanelGrid(model: FusionDashboardModel) {
                 FusionCard(title = model.panelOrder[2].title.uppercase(Locale.ROOT), fixedHeight = null) {
                     Text("Availability: ${model.multimodalEvidence.availability}")
                     Text("Features: ${if (model.multimodalEvidence.availability == FusionDashboardAvailability.NO_COMMITTED_SNAPSHOT) "N/A" else model.multimodalEvidence.features.size}")
-                    Text("Temporal associations: ${if (model.multimodalEvidence.availability == FusionDashboardAvailability.NO_COMMITTED_SNAPSHOT) "N/A" else model.multimodalEvidence.associations.size}")
+                    Text("Temporal associations: ${model.multimodalEvidence.associations.size} shown of ${model.multimodalEvidence.totalAssociationCount?.toString() ?: "N/A"} · display omitted: ${model.multimodalEvidence.omittedForDisplayCount} · engine omitted: ${model.multimodalEvidence.truncatedAssociationsCount}")
                     model.multimodalEvidence.features.take(2).forEach { feature ->
                         Text("${feature.featureId} [${feature.source}]: ${feature.value} ${feature.unit} / ${feature.evidenceStatus} / ${feature.freshness}")
                     }

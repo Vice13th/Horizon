@@ -60,14 +60,16 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
         deliveryDiagnostics.recordEnqueued(type)
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun antennaObservation(info: GnssAntennaInfo): RawObservation {
-        val elapsed = android.os.SystemClock.elapsedRealtimeNanos()
+    private fun antennaObservation(info: GnssAntennaInfo, callbackElapsedNs: Long): RawObservation {
+        val elapsed = callbackElapsedNs
         val pco = info.phaseCenterOffset.toString()
         val payload = JSONObject()
             .putFiniteNumber("carrierFrequencyMHz", info.carrierFrequencyMHz)
             .put("phaseCenterOffset", pco)
             .put("phaseCenterVariationCorrections", info.phaseCenterVariationCorrections?.toString() ?: JSONObject.NULL)
             .put("signalGainCorrections", info.signalGainCorrections?.toString() ?: JSONObject.NULL)
+            .put("callbackElapsedRealtimeNanos", callbackElapsedNs)
+            .put("sourceTimestampSource", "CALLBACK_RECEIPT_NO_RECEIVER_TIMESTAMP")
         return RawObservation(
             type = ObservationType.GNSS_ANTENNA_INFO,
             utcTimestampMs = TimestampEngine.elapsedNanosToUtcMillis(elapsed),
@@ -90,13 +92,15 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
         }
 
         fun offer(observation: RawObservation) {
+            // No suspension or unbounded overflow on Android's callback threads. A full channel
+            // drops this row explicitly; diagnostics retain the distinction from a closed flow.
             recordGnssTrySend(deliveryDiagnostics, observation.type) { trySend(observation) }
         }
 
         val measurementCallback = object : GnssMeasurementsEvent.Callback() {
             override fun onGnssMeasurementsReceived(eventArgs: GnssMeasurementsEvent) {
-                deliveryDiagnostics.onMeasurementsCallback(eventArgs.measurements.size)
                 val callbackElapsedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                deliveryDiagnostics.onMeasurementsCallback(eventArgs.measurements.size, callbackElapsedNs)
                 val receiverClock = eventArgs.clock
                 // These GnssClock elapsed-realtime accessors were added in API 29.
                 // Do not access them on API 26-28 or trust the receiver value when unavailable.
@@ -110,16 +114,17 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
                 )
                 val eventElapsedNs = eventTimestamp.elapsedRealtimeNanos
                 // Receipt-time fallback is not receiver measurement time; persist the source on both row types.
-                offer(eventArgs.toClockObservation(eventElapsedNs, eventTimestamp.source))
+                deliveryDiagnostics.onMeasurementSourceTimestamp(eventTimestamp, callbackElapsedNs)
+                offer(eventArgs.toClockObservation(eventElapsedNs, eventTimestamp.source, callbackElapsedNs))
                 eventArgs.measurements.forEach { measurement ->
-                    offer(measurement.toRawObservation(eventElapsedNs, eventTimestamp.source))
+                    offer(measurement.toRawObservation(eventElapsedNs, eventTimestamp.source, callbackElapsedNs))
                 }
             }
         }
         val statusCallback = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
-                deliveryDiagnostics.onStatusCallback()
                 val elapsed = android.os.SystemClock.elapsedRealtimeNanos()
+                deliveryDiagnostics.onStatusCallback(elapsed)
                 val satellites = JSONArray()
                 for (i in 0 until status.satelliteCount) {
                     val row = JSONObject()
@@ -146,6 +151,8 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
                 val payload = JSONObject()
                     .put("satelliteCount", status.satelliteCount)
                     .put("satellites", satellites)
+                    .put("callbackElapsedRealtimeNanos", elapsed)
+                    .put("sourceTimestampSource", "CALLBACK_RECEIPT_NO_RECEIVER_TIMESTAMP")
                 offer(RawObservation(
                     type = ObservationType.GNSS_STATUS,
                     utcTimestampMs = TimestampEngine.elapsedNanosToUtcMillis(elapsed),
@@ -162,15 +169,16 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
         }
         val antennaListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) object : GnssAntennaInfo.Listener {
             override fun onGnssAntennaInfoReceived(antennaInfos: MutableList<GnssAntennaInfo>) {
-                deliveryDiagnostics.onAntennaCallback(antennaInfos.size)
-                antennaInfos.forEach { info -> offer(antennaObservation(info)) }
+                val callbackElapsedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                deliveryDiagnostics.onAntennaCallback(antennaInfos.size, callbackElapsedNs)
+                antennaInfos.forEach { info -> offer(antennaObservation(info, callbackElapsedNs)) }
             }
         } else null
 
         val navCallback = object : GnssNavigationMessage.Callback() {
             override fun onGnssNavigationMessageReceived(event: GnssNavigationMessage) {
-                deliveryDiagnostics.onNavigationCallback()
                 val elapsed = android.os.SystemClock.elapsedRealtimeNanos()
+                deliveryDiagnostics.onNavigationCallback(elapsed)
                 val payload = JSONObject()
                     .put("type", event.type)
                     .put("svid", event.svid)
@@ -179,6 +187,8 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
                     .put("status", event.status)
                     .put("dataLength", event.data.size)
                     .put("dataBase64", Base64.getEncoder().encodeToString(event.data))
+                    .put("callbackElapsedRealtimeNanos", elapsed)
+                    .put("sourceTimestampSource", "CALLBACK_RECEIPT_NO_RECEIVER_TIMESTAMP")
                 offer(RawObservation(
                     type = ObservationType.GNSS_NAVIGATION_MESSAGE,
                     utcTimestampMs = TimestampEngine.elapsedNanosToUtcMillis(elapsed),
@@ -214,7 +224,7 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
             if (Build.VERSION.SDK_INT >= 31) {
                 val initialAntennaInfos = runCatching { manager.getGnssAntennaInfos() }.getOrNull().orEmpty()
                 deliveryDiagnostics.onInitialAntennaRows(initialAntennaInfos.size)
-                initialAntennaInfos.forEach { offer(antennaObservation(it)) }
+                initialAntennaInfos.forEach { offer(antennaObservation(it, android.os.SystemClock.elapsedRealtimeNanos())) }
             }
         }
 
@@ -249,7 +259,7 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
         closeFlow?.invoke()
     }
 
-    private fun GnssMeasurement.toRawObservation(eventElapsedNs: Long, eventTimestampSource: String): RawObservation {
+    private fun GnssMeasurement.toRawObservation(eventElapsedNs: Long, eventTimestampSource: String, callbackElapsedNs: Long): RawObservation {
         val payload = JSONObject().apply {
             put("constellationType", constellationType)
             put("svid", svid)
@@ -276,6 +286,7 @@ class GnssObservationSource(private val context: Context) : ObservationSource {
             putFiniteNumber("basebandCn0DbHz", if (Build.VERSION.SDK_INT >= 30 && hasBasebandCn0DbHz()) basebandCn0DbHz else null)
             put("eventElapsedRealtimeNanos", eventElapsedNs)
             put("eventTimestampSource", eventTimestampSource)
+            put("callbackElapsedRealtimeNanos", callbackElapsedNs)
         }
         return RawObservation(
             type = ObservationType.GNSS_RAW_MEASUREMENT,
