@@ -41,6 +41,7 @@ Read the capability status first, then use the engineering references for implem
 
 - [Android–ESP32 system architecture](architecture/ANDROID_ESP32_SYSTEM_ARCHITECTURE.md): USB Host transport, UART framing, messages and firmware behavior.
 - [GNSS SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md): solver input contract, equations, abstention and validation requirements.
+- [Satellite navigation message decoding](architecture/SATNAV_MESSAGE_DECODING_METHODS.md): Android message formats, constellation-specific decoding methods, evidence rules, ephemeris gates and implementation sequence.
 - [Raw GNSS pipeline gate](architecture/RAW_GNSS_SPP_PIPELINE_DESIGN_2026-10-27.md): timing, ephemeris and independent positioning validation gates.
 - [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md): observation and feature data contract.
 - [Scientific methods](architecture/SCIENTIFIC_METHODS.md): statistical and scientific method notes.
