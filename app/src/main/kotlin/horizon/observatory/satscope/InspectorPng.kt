@@ -88,9 +88,11 @@ internal fun writeInspectorPng(
 
         text("RF peak   ${pass.peakHz(time).label()} Hz   /   ${pass.peakDbfs(time).label()} dBFS", 120f, 506f, Color.WHITE)
         text("Scale   −120 to 0 dBFS", 1140f, 506f)
+        val window = pass.spectrumWindow(view)
+        val lastRow = pass.rows.remaining() / 1024 - 1
         val rowOffsets = IntArray(width) { i ->
-            val t = view.startEpochMillis + view.durationMillis * ((i + .5) / width)
-            (t / 100).roundToInt().coerceIn(0, 17999) * 1024
+            val t = window.startEpochMillis + window.durationMillis * ((i + .5) / width)
+            (t / 100).roundToInt().coerceIn(0, lastRow) * 1024
         }
         val scan = IntArray(width)
         for (j in 0 until 384) {

@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private val bounds = InspectorPass.bounds
 private val timelineSaver = listSaver<MutableStateFlow<Timeline>, Long>(
     save = { listOf(it.value.view.startEpochMillis, it.value.view.endEpochMillis, it.value.cursorMillis) },
     restore = { MutableStateFlow(Timeline(TimeViewport(it[0], it[1]), it[2], false)) },
@@ -37,7 +36,31 @@ internal fun Double?.label() = this?.let { String.format(Locale.US, "%.2f", it) 
 
 @Composable
 internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
-    val clock = rememberSaveable(saver = timelineSaver) { MutableStateFlow(Timeline(bounds, 900000, false)) }
+    val root = LocalContext.current.noBackupFilesDir
+    val store = remember(root) { SnapshotStore(root) }
+    var clip by rememberSaveable { mutableStateOf<Long?>(null) }
+    var position by rememberSaveable { mutableLongStateOf(900000L) }
+    var full by remember { mutableStateOf<InspectorPass?>(null) }
+    var voltage by rememberSaveable { mutableStateOf(true) }
+    var temperature by rememberSaveable { mutableStateOf(true) }
+    key(clip) {
+        InspectorContent(log, store, clip, position, full, { full = it },
+            voltage, { voltage = !voltage }, temperature, { temperature = !temperature },
+            { selected, ms -> clip = selected; position = ms }, close)
+    }
+}
+
+@Composable
+private fun InspectorContent(
+    log: GovernorLog, store: SnapshotStore, clip: Long?, position: Long,
+    full: InspectorPass?, cache: (InspectorPass) -> Unit,
+    voltage: Boolean, toggleVoltage: () -> Unit, temperature: Boolean, toggleTemperature: () -> Unit,
+    switch: (Long?, Long) -> Unit, close: () -> Unit,
+) {
+    val bounds = remember(clip) {
+        if (clip == null) InspectorPass.bounds else SnapshotStore.startMs(clip).let { TimeViewport(it, it + 10000) }
+    }
+    val clock = rememberSaveable(saver = timelineSaver) { MutableStateFlow(Timeline(bounds, position, false)) }
     val timeline by clock.collectAsStateWithLifecycle()
     val view = timeline.view
     val time = timeline.cursorMillis
@@ -45,8 +68,6 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
-    var voltage by rememberSaveable { mutableStateOf(true) }
-    var temperature by rememberSaveable { mutableStateOf(true) }
     var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var snapshot by rememberSaveable { mutableStateOf(longArrayOf()) }
@@ -54,9 +75,17 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
     val ready = remember { CompletableDeferred<InspectorPass?>() }
     LaunchedEffect(Unit) {
         try {
-            pass = withContext(Dispatchers.Default) { InspectorPass(Spectrum.generate()) }
+            pass = if (clip == null) {
+                full ?: withContext(Dispatchers.Default) { InspectorPass(Spectrum.generate()) }.also(cache)
+            } else withContext(Dispatchers.IO) {
+                InspectorPass(store.replay(clip), bounds.startEpochMillis)
+            }
         } catch (_: LinkageError) {
             message = "Native spectrum unavailable"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            message = "Cannot read this snapshot. Return to the full pass to manage saved files."
         } finally {
             ready.complete(pass)
         }
@@ -102,7 +131,9 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = close) { Text("‹ SatScope") }
-            TextButton(onClick = { clock.value = timeline.copy(view = bounds) }) { Text("Full pass") }
+            TextButton(onClick = {
+                if (clip == null) clock.value = timeline.copy(view = bounds) else switch(null, time)
+            }) { Text("Full pass") }
             Box {
                 TextButton(enabled = pass != null && !saving, onClick = { menu = true }) {
                     Text(if (saving) "Saving…" else "Export")
@@ -113,15 +144,15 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
                 }
             }
         }
-        Text("Synthetic pass · elapsed time", style = MaterialTheme.typography.titleMedium)
+        Text(if (clip == null) "Synthetic pass · elapsed time" else "Synthetic IQ replay · 10 s", style = MaterialTheme.typography.titleMedium)
         if (message.isNotBlank()) Text(message)
         val data = pass ?: run {
             if (message.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(voltage, { voltage = !voltage }, { Text("Bus ${data.bus.interpolate(time).label()} V", color = cyan) })
-            FilterChip(temperature, { temperature = !temperature }, {
+            FilterChip(voltage, toggleVoltage, { Text("Bus ${data.bus.interpolate(time).label()} V", color = cyan) })
+            FilterChip(temperature, toggleTemperature, {
                 Text("Temp ${data.temperature.interpolate(time).label()} °C", color = amber)
             })
         }
@@ -135,17 +166,22 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
             }
             if (voltage) Trace(data.bus, view, 3.4, 4.2, cyan)
             if (temperature) Trace(data.temperature, view, 25.0, 40.0, amber)
-            Cursor(clock, timeline)
+            Cursor(clock, timeline, bounds)
         }
         Text("${stamp(time)}  ·  ${data.peakHz(time).label()} Hz  ·  ${data.peakDbfs(time).label()} dBFS")
         Box(Modifier.fillMaxWidth().height(175.dp)) {
-            WaterfallRenderer(data.rows, view, Modifier.fillMaxSize())
-            Cursor(clock, timeline)
+            WaterfallRenderer(data.rows, remember(data, view) { data.spectrumWindow(view) }, Modifier.fillMaxSize())
+            Cursor(clock, timeline, bounds)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stamp(view.startEpochMillis))
             Text("±6 kHz")
             Text(stamp(view.endEpochMillis))
+        }
+        if (clip == null) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SnapshotControls(store, time, { switch(it, it) }, { message = it })
+            }
         }
         Text("Drag either pane to scrub. Pinch to zoom or pan. Double-tap to reset.", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,6 +195,7 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
                 }
             }) { Text(if (marked) "Unmark" else "Bookmark") }
             marks.forEach { ms ->
+                if (ms !in bounds.startEpochMillis..bounds.endEpochMillis) return@forEach
                 TextButton(onClick = { clock.value = Timeline(bounds, ms, false) }) { Text(stamp(ms)) }
             }
         }
@@ -187,7 +224,7 @@ private fun Trace(series: TelemetrySeries, view: TimeViewport, low: Double, high
 }
 
 @Composable
-private fun Cursor(clock: MutableStateFlow<Timeline>, timeline: Timeline) {
+private fun Cursor(clock: MutableStateFlow<Timeline>, timeline: Timeline, bounds: TimeViewport) {
     Canvas(Modifier.fillMaxSize().pointerInput(clock) {
         detectTapGestures(onDoubleTap = { clock.value = clock.value.copy(view = bounds) },
             onLongPress = { clock.value = clock.value.scrub(it.x.toDouble() / size.width) },
@@ -209,13 +246,13 @@ private fun Cursor(clock: MutableStateFlow<Timeline>, timeline: Timeline) {
                         val next = old.zoom(center.x.toDouble() / size.width, (old.view.durationMillis / zoom).roundToLong(), bounds)
                         val w = next.view.durationMillis
                         val left = (next.view.startEpochMillis - (event.calculatePan().x / size.width * w).roundToLong())
-                            .coerceIn(0L, bounds.endEpochMillis - w)
+                            .coerceIn(bounds.startEpochMillis, bounds.endEpochMillis - w)
                         clock.value = next.copy(view = TimeViewport(left, left + w))
                     }
                 } else if (!multi) {
                     val change = fingers.first()
                     val delta = change.position - change.previousPosition
-                    if (delta.x == 0f || change.isConsumed) continue
+                    if (change.isConsumed || kotlin.math.abs(delta.x) <= kotlin.math.abs(delta.y)) continue
                     clock.value = old.scrub(change.position.x.toDouble() / size.width)
                 }
                 fingers.forEach { it.consume() }

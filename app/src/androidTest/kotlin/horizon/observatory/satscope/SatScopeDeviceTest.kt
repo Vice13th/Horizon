@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
+import horizon.satscope.InspectorPass
+import horizon.satscope.SnapshotStore
+import horizon.satscope.Spectrum
 import horizon.satscope.TimeViewport
 import horizon.satscope.Timeline
 import java.io.ByteArrayOutputStream
@@ -24,14 +27,14 @@ class SatScopeDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun inspectorSignalAndBookmarks() {
-        val pass = horizon.satscope.InspectorPass(horizon.satscope.Spectrum.generate())
+        val pass = InspectorPass(Spectrum.generate())
         assertTrue(pass.peakDbfs(900000) < pass.peakDbfs(0) - 12)
         assertNull(pass.bus.interpolate(605000))
         val db = Room.inMemoryDatabaseBuilder(context, SatScopeDatabase::class.java).build()
         try {
             runBlocking {
                 val dao = db.governorLog()
-                val mark = InspectorBookmark(horizon.satscope.InspectorPass.ID, 900000)
+                val mark = InspectorBookmark(InspectorPass.ID, 900000)
                 dao.bookmark(mark)
                 dao.bookmark(mark)
                 assertEquals(listOf(900000L), dao.bookmarks(mark.passId).first())
@@ -44,7 +47,7 @@ class SatScopeDeviceTest {
     }
 
     @Test fun pngPreservesZoomedCursorAndWaterfallDuringTelemetryGap() {
-        val pass = horizon.satscope.InspectorPass(horizon.satscope.Spectrum.generate())
+        val pass = InspectorPass(Spectrum.generate())
         val selection = Timeline(TimeViewport(603000, 611000), 605000, false)
         val stream = ByteArrayOutputStream()
         writeInspectorPng(pass, selection, true, true, stream)
@@ -60,6 +63,31 @@ class SatScopeDeviceTest {
             assertTrue((550..900).map { bitmap.getPixel(500, it) }.distinct().size > 8)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    @Test fun snapshotReplayMatchesInspectorAfterReopen() {
+        val root = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "clips").toFile()
+        try {
+            val cursor = 602037L
+            SnapshotStore(root).save(cursor)
+            val store = SnapshotStore(root)
+            assertEquals(listOf(cursor), store.cursors())
+            val start = SnapshotStore.startMs(cursor)
+            val clip = InspectorPass(store.replay(cursor), start)
+            assertEquals(TimeViewport(597000, 607000), clip.interval)
+            val full = Spectrum.generate()
+            full.position((start / Spectrum.ROW_MS).toInt() * Spectrum.BINS)
+            full.limit(full.position() + 100 * Spectrum.BINS)
+            assertEquals(full, clip.rows)
+            assertNull(clip.bus.interpolate(cursor))
+            val image = ByteArrayOutputStream()
+            writeInspectorPng(clip, Timeline(clip.interval, cursor, false), true, true, image)
+            assertTrue(image.size() > 1024)
+            store.remove(cursor)
+            assertTrue(store.cursors().isEmpty())
+        } finally {
+            root.deleteRecursively()
         }
     }
 

@@ -6,6 +6,25 @@ import org.junit.Test
 import java.io.StringWriter
 
 class InspectorPassTest {
+    @Test fun replayKeepsPassCoordinatesAcrossGapsZoomAndCsv() {
+        assumeTrue(System.getProperty("os.name") == "Linux")
+        val begin = SnapshotStore.startMs(602000)
+        val rows = Spectrum.fft(Spectrum.iq(begin * 12, Spectrum.MAX_SAMPLES))
+        val data = InspectorPass(rows, begin)
+        val view = data.interval.zoom(600000, 2000, data.interval)
+        assertEquals(TimeViewport(2000, 4000), data.spectrumWindow(TimeViewport(599000, 601000)))
+        assertNotNull(data.bus.interpolate(599900))
+        assertNull(data.bus.interpolate(600000))
+        assertNotNull(data.signal.interpolate(600000))
+        assertEquals(data.peakDbfs(600000), data.signal.interpolate(600000)!!, 0.0)
+        val out = StringWriter()
+        data.export(view, out)
+        assertTrue("600000,RF_PEAK" in out.toString())
+        assertFalse("600000,TX_TEMP" in out.toString())
+        assertThrows(IllegalArgumentException::class.java) { data.spectrumWindow(InspectorPass.bounds) }
+        assertThrows(IllegalArgumentException::class.java) { InspectorPass(rows, 1790100) }
+    }
+
     @Test fun eitherPaneSelectsSameSampleAndExportPreservesTelemetryGaps() {
         assumeTrue(System.getProperty("os.name") == "Linux")
         val pass = InspectorPass(Spectrum.generate())
