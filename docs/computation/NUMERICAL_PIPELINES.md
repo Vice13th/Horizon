@@ -178,7 +178,7 @@ A `SOLVED` result means the supplied mathematical inputs passed the implemented 
 - the solver has covariance/DOP output;
 - the solver has been validated against a live device or independent ground truth.
 
-Broadcast navigation-message decoding, ephemeris health/age checks, satellite clock and orbit at signal transmit time, Sagnac/Earth-rotation treatment, atmospheric models, multi-constellation clock states and full uncertainty propagation remain upstream requirements.
+The current ConstellationNavDecoder extracts selected message headers for diagnostics, but full broadcast navigation-message decoding and ephemeris qualification remain upstream requirements. Ephemeris health/age checks, satellite clock and orbit at signal transmit time, Sagnac/Earth-rotation treatment, atmospheric models, multi-constellation clock states and full uncertainty propagation are not implemented as a connected pipeline. See [GNSS navigation-message decoder reference](../architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md).
 
 ## 4. Fusion and robust observation diagnostics
 

@@ -1,6 +1,6 @@
 # Module and API reference
 
-**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-06). This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
+**Source baseline:** Horizon Observatory 2.0.0-alpha.2 public source update (2026-12-28). This is an in-repository engineering reference, not a promise that Kotlin packages form a stable third-party SDK. Verify source signatures before changing call sites.
 
 ## 1. Gradle module graph
 
@@ -216,9 +216,11 @@ Sources:
 - `ui/NavDecoderPanel.kt`
 - `ui/SignalSpectrumPanel.kt`
 - `ui/SkyDome3D.kt`
+- `ui/SkyPlotFullscreenDialog.kt`
+- `live/ObservedSkyState.kt`
 - `export/NavigationMessageDocument.kt`
 
-`ConstellationNavDecoder.decode(type, data)` returns a signal label, partial decoded fields and an explicit decode status. `diagnosePayload(payloadJson)` adapts an acquisition payload into a bounded diagnostic object. Receiver parity is reported independently from Horizon's partial local validation. Only selected message headers are extracted; unsupported, malformed, missing and short payloads remain explicit. This API does not produce ephemeris or navigation state.
+`ConstellationNavDecoder.decode(type, data)` returns a signal label, partial decoded fields and an explicit decode status. `diagnosePayload(payloadJson)` adapts an acquisition payload into a bounded diagnostic object. Receiver parity is reported independently from Horizon's partial local validation. Supported headers include GPS L1 C/A, GPS L2/L5 CNAV, QZSS L1 C/A, SBAS L1, GLONASS L1, Galileo I/NAV/F/NAV and legacy NavIC L5 C/A; unsupported formats abstain without inferred fields. This API does not produce ephemeris or navigation state. The [GNSS navigation-message decoder reference](architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md) documents exact Android type IDs, field offsets, units, minimum payload sizes, status mapping, test coverage and remaining gates.
 
 `ResilienceRuntime.accept(GNSS_NAVIGATION_MESSAGE)` retains the diagnostic assessment and returns `null`. Decoder callbacks do not create a navigation estimate, accepted fix timestamp or navigation-state transition. `NavigationMessageDiagnosticsLedger` caps detailed diagnostic events at 128 per session and emits aggregate low-cardinality counters.
 

@@ -1,7 +1,7 @@
 # Raw GNSS → SPP/WLS pipeline — implementation and remaining gates
 
 **Original design record:** 2026-10-27
-**Current source review:** 2026-12-06
+**Current source review:** 2026-12-28
 **Status:** several early stages are now implemented in source; the complete satellite-state/PVT chain remains incomplete.
 
 ## Implemented source stages
@@ -18,7 +18,7 @@
 
 ## Not implemented as a connected chain
 
-- Navigation-message decoding from Android's stored raw message bytes into qualified broadcast ephemeris.
+- Full broadcast-message/frame decoding, cross-page assembly and qualification into broadcast ephemeris. The current ConstellationNavDecoder implements selected header diagnostics only; see [decoder reference](GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md).
 - Satellite clock correction and satellite position/velocity at the signal transmission epoch.
 - Full signal/time-system support beyond GPS L1 C/A.
 - Complete group-delay, relativistic, Sagnac/Earth-rotation and atmospheric correction chain.

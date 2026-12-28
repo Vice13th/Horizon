@@ -14,6 +14,14 @@
 | ENU | East-North-Up local tangent coordinate frame. |
 | Evidence status | Quality/state label such as OBSERVED, DERIVED, STALE, MISSING, FAILED or UNVERIFIED. |
 | Event time | Time associated with the source measurement/callback, not when Horizon later persisted it. |
+| CNAV | Civil Navigation message family used by modernized GPS signals; Horizon currently extracts selected header fields only for L2/L5 CNAV. |
+| F/NAV | Galileo E5a navigation message; Horizon currently extracts the six-bit page-type field only. |
+| HOW | GPS/QZSS LNAV Handover Word; Horizon extracts selected subframe/TOW fields and performs only a partial local HOW parity check. |
+| I/NAV | Galileo E1 navigation message; Horizon extracts word type and selected type-5 WN/TOW header fields without assembling page pairs. |
+| LNAV | Legacy GPS/QZSS navigation message; Horizon's current path is limited to TLM/HOW checks and selected header fields. |
+| TLM | GPS/QZSS LNAV Telemetry Word; its preamble is checked by the partial Horizon parser. |
+| TOWC | NavIC count of time-of-week in 12-second units in the legacy L5 C/A header path. |
+| WN | Week Number field; a message-field extraction is not by itself a resolved full GNSS time. |
 | FullBiasNanos | Android receiver clock field used in GNSS time conversion. |
 | FullInterSignalBiasNanos (FISB) | Android-reported inter-signal bias term; its application and uncertainty must be tracked explicitly. |
 | Fusion | Horizon's bounded temporal association, freshness and robust statistical diagnostics; not a shared-state ESKF/factor graph. |

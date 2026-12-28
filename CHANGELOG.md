@@ -3,10 +3,13 @@
 ## 2026-12-28 — GNSS observability, navigation diagnostics and emergency continuity
 
 - Expanded the observed sky plot with slower automatic rotation, interaction pause/override, enhanced sphere presentation and a receiver-evidence readout; retained the separate Signal Spectrum panel.
+- Added fullscreen observed-sky presentation from Overview and GNSS, with 3D orbit gestures, a fixed 2D plan view, receiver fix-use/geometry counts, C/N0/elevation histograms and per-constellation positive median C/N0. Reported zeros are counted separately and excluded from the positive median; these are descriptive observations, not DOP or fix-quality estimates.
 - Added a bounded Android GNSS navigation-message panel and portable Markdown Save/Share report. Callback timestamps are labelled as callback receipt time, receiver parity is separated from local checks, and constellation-specific decoder limits remain explicit.
 - Connected decoder assessments to capped per-session diagnostics and a privacy-safe Internal Log projection. Diagnostic callbacks return without creating a resilience update or advancing navigation decisions; raw navigation bytes and coordinates are excluded from Internal Log summaries.
 - Added service-owned emergency step continuity, gated by explicit enablement and GNSS loss. It reports relative displacement only, requires appropriate step-sensor permission/hardware, and does not create or publish a coordinate fix.
 - Added focused tests for decoder headers/limitations, diagnostic privacy and state isolation, report export, Internal Log formatting, PDR and emergency continuity.
+- Added a dedicated GNSS navigation-message decoder reference covering Android type IDs, per-format bit fields/units, service bounds, parity semantics, data/export privacy and promotion gates.
+- Added synthetic bit-vector coverage for GPS L5 CNAV, SBAS, QZSS L1 C/A, Galileo F/NAV and legacy NavIC L5 C/A; corrected the NavIC 0x0701 display name to distinguish legacy L5 C/A from newer Android NavIC types. These fixtures are not official-ICD conformance vectors.
 
 ## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2
 

@@ -220,3 +220,18 @@ Current source evidence does not establish production signing, full raw-GNSS-to-
 - [Android USB Host guide](https://developer.android.com/develop/connectivity/usb/host) — enumeration, user permission, connection lifecycle and detach handling.
 - [Room database migrations](https://developer.android.com/training/data-storage/room/migrating-db-versions) — explicit versioned migrations and migration testing.
 - [Room testing](https://developer.android.com/training/data-storage/room/testing-db) — database tests and MigrationTestHelper.
+
+## GNSS navigation-message decoder workflow
+
+When adding or changing a navigation-message format:
+
+1. Confirm the Android GnssNavigationMessage type ID and API level; do not identify a constellation from SVID ranges.
+2. Pin the applicable signal ICD issue/revision and record the exact message layout, bit numbering, field signedness, scale, unit, parity/FEC/CRC and multi-page assembly rules.
+3. Implement an explicit branch in ConstellationNavDecoder. Keep byte/bit offsets and minimum-length guards reviewable; preserve UNSUPPORTED, UNAVAILABLE, MALFORMED and MISSING abstention paths.
+4. Add synthetic bit-offset fixtures for boundaries and malformed inputs, then add authoritative known-answer vectors with provenance. Synthetic fixtures are not ICD conformance evidence.
+5. Keep Android receiver parity separate from local parser validation. Do not promote a header parse to full message validity, ephemeris, satellite state or PVT.
+6. Verify that navigation-message observations remain isolated from ResilienceRuntime navigation/fix decisions.
+7. Update docs/architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md, the runtime overview, DATA_CONTRACTS.md, STATUS_AND_LIMITATIONS.md, README, docs/README.md, TRACEABILITY_MATRIX.md, API reference and changelog.
+8. For any data exported or displayed, review the raw-payload privacy boundary separately for Internal Log, standalone Markdown report and session ZIP/SQLite. Do not assume one output allowlist sanitizes another.
+
+The current decoder reference documents the accepted formats, exact selected fields, test scope and promotion gates. A passing JVM test does not establish receiver interoperability, callback completeness, official-ICD conformance or physical positioning accuracy.

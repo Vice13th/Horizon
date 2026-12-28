@@ -131,7 +131,31 @@ A forced Windows/Hive Gradle run was performed after the GNSS decoder, privacy-s
 | Repository quality | PASS; 493 tracked files, 41 active Markdown files, 0 failures/warnings | Fresh scan after staging the new GNSS engineering reference |
 | `git diff --check` / staged check | Pass | No whitespace errors; Git reported only working-copy LF-to-CRLF notices |
 
-The run emitted non-fatal environment/compiler warnings: Gradle 8.11.1 is deprecated for future Kotlin Gradle Plugin compatibility, the installed Android tooling encountered SDK XML v4 while supporting through v3 in that tool, and Kotlin reported existing deprecation/nullability/style warnings. Lint produced no errors. The test/build/lint gate did not run Android instrumentation tests, install this newly built APK on a device, perform physical GNSS acceptance, create a release build, or production-sign the artifact.
+The run emitted non-fatal environment/compiler warnings: Gradle 8.11.1 is deprecated for future Kotlin Gradle Plugin compatibility, the installed Android tooling encountered SDK XML v4 while supporting through v3 in that tool, and Kotlin reported existing deprecation/nullability/style warnings. Lint produced no errors in that earlier recorded gate. The test/build/lint gate did not run Android instrumentation tests, install that earlier APK on a device, perform physical GNSS acceptance, create a release build, or production-sign the artifact.
+
+## 8. Incremental source verification receipt — 2026-12-28
+
+After the fullscreen observed-sky, zero-C/N0 summary test and decoder-reference changes, the following complete gate was rerun on the current worktree:
+
+~~~powershell
+.\gradlew.bat :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest :neural-lab-contracts:test :neural-lab:testDebugUnitTest :app:assemblePrimaryDebug --rerun-tasks --no-daemon --max-workers=1 --no-parallel --console=plain
+~~~
+
+| Suite | XML result | Notes |
+|---|---:|---|
+| App JVM unit tests | 772 tests; 0 failures; 0 errors; 3 skipped; 113 XML suites | Includes `ObservedSkyStateTest` zero/positive C/N0 assertions and `NavDecoderPanelTest` format fixtures |
+| OrbitCore bridge tests | 13 tests; 0 failures; 0 errors; 2 XML suites | Passed |
+| Neural Lab contracts tests | 4 tests; 0 failures; 0 errors; 1 XML suite | Passed |
+| Neural Lab module tests | 15 tests; 0 failures; 0 errors; 1 XML suite | Passed |
+| Combined test gate | 804 tests; 0 failures; 0 errors; 3 skipped; 117 XML suites | `BUILD SUCCESSFUL`, 2m 28s, 116 tasks executed |
+| Propagation-contract task | `NO-SOURCE` | Not counted as a passing suite |
+| Primary debug APK assembly | `BUILD SUCCESSFUL`; 12,386,602 bytes | Debug-only artifact; not production-signed and not committed |
+| APK identity | `horizon.observatory.v2.debug`, versionCode 3, versionName `2.0.0-alpha.2`, minSdk 26, targetSdk 36 | Verified from the just-built APK using `aapt dump badging` |
+| APK SHA-256 | `60BD9F1780235E270E2BF307361944E14E643FBD7226EE07F3DB77E52475AF01` | Identifies this local debug artifact; APK is not committed |
+| Repository quality / documentation links | PASS; 495 tracked files, 42 active Markdown files, 0 failures/warnings; 19 changed/new Markdown files passed relative-link scan | Post-stage repository quality and documentation-link scans |
+| Whitespace | `git diff --check` passed | Git emitted only working-copy LF-to-CRLF notices |
+
+This incremental gate did not rerun Android lint, instrumentation tests, APK installation, or device/ADB interaction. The device screenshot observation recorded separately is not a test performed by this command. Gradle 8.11.1 and SDK XML v4 warnings remain non-fatal environment warnings. The earlier lint result above is a previous snapshot, not a result of this incremental gate.
 
 ## 9. What these checks do not prove
 
@@ -152,6 +176,7 @@ For device acceptance, record the exact phone, Android version, board, USB-UART 
 - [Module/API reference](API_REFERENCE.md)
 - [Data contracts](DATA_CONTRACTS.md)
 - [State machines and protocols](STATE_MACHINES.md)
+- [GNSS navigation-message decoder reference](architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md)
 - [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md)
 - [Traceability matrix](TRACEABILITY_MATRIX.md)
 - [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md)

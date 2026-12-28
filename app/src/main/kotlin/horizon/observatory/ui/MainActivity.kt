@@ -2698,6 +2698,7 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
         }
     }
     var dome3d by remember { mutableStateOf(true) }
+    var fullscreen by remember { mutableStateOf(false) }
     var spin by remember { mutableFloatStateOf(0f) }
     val spinning = rememberSkySpin(paused = dome3d) { spin = (spin + it) % 6.2831855f }
     Card3D(
@@ -2731,11 +2732,19 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
-                androidx.compose.material3.TextButton(
-                    onClick = { dome3d = !dome3d },
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) {
-                    Text(if (dome3d) "3D DOME" else "2D PLOT", maxLines = 1, softWrap = false)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { dome3d = !dome3d },
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) {
+                        Text(if (dome3d) "3D DOME" else "2D PLOT", maxLines = 1, softWrap = false)
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { fullscreen = true },
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) {
+                        Text("FULL", maxLines = 1, softWrap = false)
+                    }
                 }
             }
             Text(
@@ -2884,6 +2893,15 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
             }
             if (!compact) SkyPlotEvidenceReadout(observed)
         }
+    }
+    if (fullscreen) {
+        SkyPlotFullscreenDialog(
+            observed = observed,
+            mode = mode,
+            isLive = isLive,
+            initialDome3d = dome3d,
+            onDismiss = { fullscreen = false }
+        )
     }
 }
 

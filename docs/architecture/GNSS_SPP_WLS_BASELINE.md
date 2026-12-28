@@ -10,7 +10,7 @@
 - `analysis/SessionAnalysisEngine.kt`: invokes the adapter and includes the result in the session analysis snapshot.
 - `analysis/gnss/SppWlsBaseline.kt`: separate four-state single-epoch weighted least-squares solver for already-derived pseudoranges and supplied satellite ECEF coordinates.
 
-The adapter does not invoke `SppWlsBaseline`; the solver is not the live positioning output of the app.
+The adapter does not invoke `SppWlsBaseline`; the solver is not the live positioning output of the app. The separate `ConstellationNavDecoder` currently extracts selected navigation-message header fields for diagnostics only. It does not expose qualified ephemeris or satellite clock/state inputs to this solver; see [GNSS navigation-message decoder reference](GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md).
 
 ## 2. GPS L1 C/A derivation contract
 

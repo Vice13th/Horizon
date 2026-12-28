@@ -19,7 +19,8 @@ Unrelated design proposals are outside this source scope and are not represented
 
 | Concern | Current implementation |
 |---|---|
-| Observed sky plot and interaction | `ui/SkyDome3D.kt`, `ui/MainActivity.kt` |
+| Observed sky plot and interaction | `ui/SkyDome3D.kt`, `ui/MainActivity.kt`, `ui/SkyPlotFullscreenDialog.kt` |
+| Fullscreen sky receiver summaries/charts | `SkyPlotScienceData` in `live/ObservedSkyState.kt`, rendered by `SkyPlotFullscreenDialog.kt` |
 | Sky plot evidence readout | `SkyPlotEvidenceReadout` in `ui/MainActivity.kt` |
 | Reported C/N0 bars and constellation filter | `ui/SignalSpectrumPanel.kt` |
 | Live navigation-message panel | `ui/NavDecoderPanel.kt` |
@@ -39,7 +40,9 @@ The sky panel, live callback panel, service diagnostic path, portable report, an
 
 The expanded sky plot uses observed azimuth/elevation data to place satellite markers. The expanded 3D sphere adds elevation contours and cardinal/intercardinal labels, visual emphasis for the horizon and selected marker, and touch selection. Drag/pan and pinch zoom are handled as user interaction; automatic rotation is slowed to approximately one revolution per 12 seconds and pauses while the user is interacting. A double tap restores the default view.
 
-The companion evidence readout reports receiver-observed quantities: geometry counts, above-horizon count, excluded geometry count, receiver-reported fix-use flags, and C/N0/elevation min/median/max where finite values are available. The per-satellite list shows constellation/SVID, azimuth, elevation, C/N0 and fix-use state.
+The companion evidence readout reports receiver-observed quantities: geometry counts, above-horizon count, excluded geometry count, receiver-reported fix-use flags, and C/N0/elevation min/median/max where finite values are available. The fullscreen action is available from the compact overview and the GNSS page. It provides 3D and 2D modes; the 3D dome supports drag orbit, pinch zoom and double-tap reset, while the 2D mode is a fixed plan view. A close action returns to the originating screen. The per-satellite list shows constellation/SVID, azimuth, elevation, C/N0 and fix-use state.
+
+The fullscreen receiver-data panel reports visible, used-in-fix, not-marked and unknown-use counts, geometry exclusions, finite C/N0/elevation min/median/max, and descriptive C/N0/elevation histograms. It also reports positive-sample median C/N0 per constellation, with positive and reported-zero sample counts shown separately. Zero values do not enter that median; a constellation with no positive sample shows the median as unavailable. These summaries describe one receiver observation snapshot and do not estimate DOP, covariance, fix accuracy or signal quality.
 
 Interpretation rules:
 
@@ -80,10 +83,12 @@ The decoder dispatches on Android `GnssNavigationMessage.type`. The current supp
 | BeiDou D2 (`0x0502`) | Explicit unsupported status | D2 frame layout is not decoded; no shared D1/D2 layout is assumed |
 | Galileo I/NAV (`0x0601`) | Word type; WN/TOW header fields for word type 5; alert-page indication | Page parts are not assembled across callbacks; extracted fields are not a validated navigation solution |
 | Galileo F/NAV (`0x0602`) | Page type | Header-only extraction |
-| NavIC L5 (`0x0701`) | Subframe and TOWC header fields | Header-only extraction; synthetic fixture coverage is not official-ICD known-answer validation |
-| GPS L1C CNAV-2 (`0x0104`), BeiDou CNAV-1 (`0x0503`), BeiDou CNAV-2 (`0x0504`), unknown types | Explicit unsupported status | No fields are inferred |
+| NavIC legacy L5 C/A (`0x0701`, Android `TYPE_IRN_L5CA`) | Subframe and TOWC header fields | Header-only extraction; display label distinguishes it from newer NavIC L5 |
+| GPS L1C CNAV-2 (`0x0104`), BeiDou CNAV-1 (`0x0503`), BeiDou CNAV-2 (`0x0504`), NavIC L5 (`0x0702`), NavIC L1 (`0x0703`), unknown types | Explicit unsupported status | No fields are inferred |
 
-The built-in coverage notes additionally state that ephemeris, satellite clock corrections, health, almanac, ionosphere and UTC parameters are not decoded. Galileo I/NAV parts are not assembled across callbacks. The current Galileo, NavIC, SBAS and CNAV header extraction tests use synthetic fixtures and have not been independently validated against official ICD known-answer payloads.
+The built-in coverage notes additionally state that ephemeris, satellite clock corrections, health, almanac, ionosphere and UTC parameters are not decoded. Galileo I/NAV parts are not assembled across callbacks. Synthetic unit fixtures exercise GPS L1 C/A, GPS L2/L5 CNAV, SBAS, QZSS, GLONASS, Galileo I/NAV/F/NAV and NavIC L5 C/A header branches. They are code-path/bit-field tests, not official-ICD known-answer vectors or receiver-captured message conformance tests.
+
+For exact Android type IDs, bit offsets, minimum byte guards, field scaling, parser statuses, bounds, privacy/export split and promotion gates, see [GNSS navigation-message decoder reference](GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md).
 
 Short, empty, missing, malformed, oversized, and unsupported payloads are represented explicitly as unavailable, missing, malformed or unsupported. The decoder does not fill absent bits or silently promote incomplete frames into valid navigation data.
 

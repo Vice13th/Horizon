@@ -74,4 +74,57 @@ class ObservedSkyStateTest {
     fun `empty input gives an empty state`() {
         assertEquals(ObservedSkyState.EMPTY, ObservedSkyState.from(emptyList()))
     }
+
+    @Test
+    fun `science summaries count finite signal and elevation samples in descriptive bands`() {
+        val state = ObservedSkyState(
+            points = listOf(
+                ObservedSkyPoint(GnssSatelliteId(1, 1), 0.0, -2.0, 9.0, true),
+                ObservedSkyPoint(GnssSatelliteId(1, 2), 10.0, 0.0, 10.0, false),
+                ObservedSkyPoint(GnssSatelliteId(1, 3), 20.0, 15.0, 20.0, null),
+                ObservedSkyPoint(GnssSatelliteId(3, 4), 30.0, 45.0, 40.0, true),
+                ObservedSkyPoint(GnssSatelliteId(3, 5), 40.0, 60.0, null, null),
+                ObservedSkyPoint(GnssSatelliteId(3, 6), 50.0, 30.0, Double.NaN, false)
+            ),
+            excludedWithoutGeometry = 2
+        )
+
+        val data = SkyPlotScienceData.from(state)
+
+        assertEquals(listOf(1, 1, 1, 0, 1), data.cn0Bands.map { it.count })
+        assertEquals(listOf(1, 1, 1, 1, 1, 1), data.elevationBands.map { it.count })
+        assertEquals(2, data.missingCn0Count)
+        assertEquals(listOf(1, 3), data.constellationSignals.map { it.constellationType })
+        assertEquals(3, data.constellationSignals[0].positiveCn0Count)
+        assertEquals(0, data.constellationSignals[0].zeroCn0Count)
+        assertEquals(10.0, data.constellationSignals[0].medianCn0DbHz!!, 0.0)
+        assertEquals(1, data.constellationSignals[1].positiveCn0Count)
+        assertEquals(0, data.constellationSignals[1].zeroCn0Count)
+        assertEquals(40.0, data.constellationSignals[1].medianCn0DbHz!!, 0.0)
+    }
+
+    @Test
+    fun `reported zeros are counted separately and excluded from positive median`() {
+        val state = ObservedSkyState(
+            points = listOf(
+                ObservedSkyPoint(GnssSatelliteId(1, 1), 0.0, 10.0, 0.0, true),
+                ObservedSkyPoint(GnssSatelliteId(1, 2), 10.0, 20.0, 0.0, false),
+                ObservedSkyPoint(GnssSatelliteId(1, 3), 20.0, 30.0, Double.NaN, null),
+                ObservedSkyPoint(GnssSatelliteId(3, 4), 30.0, 40.0, 8.0, true),
+                ObservedSkyPoint(GnssSatelliteId(3, 5), 40.0, 50.0, 12.0, false),
+                ObservedSkyPoint(GnssSatelliteId(3, 6), 50.0, 60.0, 0.0, null)
+            ),
+            excludedWithoutGeometry = 0
+        )
+
+        val summaries = SkyPlotScienceData.from(state).constellationSignals
+
+        assertEquals(listOf(1, 3), summaries.map { it.constellationType })
+        assertEquals(2, summaries[0].zeroCn0Count)
+        assertEquals(0, summaries[0].positiveCn0Count)
+        assertNull(summaries[0].medianCn0DbHz)
+        assertEquals(1, summaries[1].zeroCn0Count)
+        assertEquals(2, summaries[1].positiveCn0Count)
+        assertEquals(10.0, summaries[1].medianCn0DbHz!!, 0.0)
+    }
 }

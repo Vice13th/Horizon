@@ -345,7 +345,8 @@ internal object ConstellationNavDecoder {
                 val pageType = bits(0, 6)
                 Result(signalName(type), "page type $pageType", listOf("Page type" to pageType.toString()))
             }
-            0x0701 -> frame(signalName(type), 37) {
+            // Android HAL defines a complete legacy NavIC L5 C/A subframe as 10 × 30-bit words in 40 bytes.
+            0x0701 -> frame(signalName(type), 40) {
                 val subframe = bits(27, 2) + 1
                 val towc = bits(8, 17) * 12
                 Result(
@@ -354,7 +355,7 @@ internal object ConstellationNavDecoder {
                     listOf("Subframe" to subframe.toString(), "TOWC" to "$towc s")
                 )
             }
-            0x0104, 0x0503, 0x0504 -> Result(
+            0x0104, 0x0503, 0x0504, 0x0702, 0x0703 -> Result(
                 signalName(type),
                 "unsupported decoder format; fields unavailable",
                 decodeStatus = "UNSUPPORTED"
@@ -414,7 +415,9 @@ internal object ConstellationNavDecoder {
         0x0504 -> "BeiDou CNAV-2"
         0x0601 -> "Galileo I/NAV"
         0x0602 -> "Galileo F/NAV"
-        0x0701 -> "NavIC L5"
+        0x0701 -> "NavIC L5 C/A"
+        0x0702 -> "NavIC L5"
+        0x0703 -> "NavIC L1"
         else -> "Type $type"
     }
 
@@ -436,7 +439,8 @@ internal object ConstellationNavDecoder {
         "BeiDou D1 and D2 frame layouts are not decoded by this implementation; no shared D1/D2 field assumptions are made.",
         "GLONASS display is limited to a string header value; the complete 85-bit string is not decoded.",
         "Receiver parity status and Android message identifiers are retained as reported metadata, not independent decoder validation.",
-        "Galileo I/NAV, NavIC, SBAS, and CNAV header extraction currently uses synthetic fixtures; it has not been validated against official ICD known-answer payloads.",
+        "Synthetic unit fixtures exercise GPS L1 C/A, GPS L2/L5 CNAV, SBAS, QZSS, GLONASS, Galileo I/NAV/F/NAV, and NavIC L5 C/A header branches; they are not official-ICD known-answer vectors.",
+        "BeiDou D1/D2, GPS CNAV-2, BeiDou CNAV-1/CNAV-2, and newer NavIC L5/L1 (Android types 0x0702/0x0703) are unsupported by this parser.",
         "The listed UTC time is callback receipt time, not the satellite navigation-message epoch."
     )
 

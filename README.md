@@ -18,8 +18,16 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
 - **Inspect navigation messages:** show bounded Android GNSS navigation-message callbacks, explicitly partial header decoding, receiver parity metadata, and a portable Markdown report. Decoder diagnostics do not affect a fix or navigation decision.
 - **Maintain emergency continuity:** when explicitly enabled and GNSS is lost, service-owned step tracking can report relative displacement from step/rotation sensors. It never publishes coordinates or a new location fix.
-- **Compare observed signals:** the expanded sky plot presents receiver-observed geometry and a separate Signal Spectrum panel shows reported per-satellite C/N0. The spectrum is not drawn inside the sky sphere.
+- **Compare observed signals:** the sky plot presents receiver-observed geometry with a fullscreen 3D/2D view and live descriptive summaries (fix-use state, geometry exclusions, C/N0/elevation ranges and histograms, and positive median C/N0 by constellation). The separate Signal Spectrum panel shows reported per-satellite C/N0; it is not drawn inside the sky sphere. These views do not estimate DOP, position accuracy or fix quality.
 - **Explore:** import a user-selected GNSSLogger Raw CSV into Neural Lab and display aggregate validation statistics. This is local, read-only intake—not model training or inference.
+
+## GNSS navigation-message decoder status
+
+Horizon currently performs **selected header-level diagnostics**, not full broadcast navigation-message decoding. Implemented branches cover GPS L1 C/A, GPS L2/L5 CNAV, QZSS L1 C/A, SBAS L1, GLONASS L1, Galileo I/NAV/F/NAV and legacy NavIC L5 C/A. BeiDou D1/D2 and CNAV, GPS CNAV-2, and newer NavIC L5/L1 message types are explicitly unsupported in this parser.
+
+The GPS/QZSS LNAV path checks the TLM preamble and HOW parity only; Galileo page parts are not assembled; the other supported branches expose selected header fields. Android receiver parity remains separate from Horizon's partial local checks. No parser output creates a fix, ephemeris, satellite state or PVT solution.
+
+For the exact Android type IDs, minimum frame lengths, bit offsets, scales, test-vector scope, service/report bounds and privacy/export boundaries, see the [GNSS navigation-message decoder reference](docs/architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md). The [runtime overview](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) covers the related callback, diagnostic-ledger, report, sky and emergency-continuity paths.
 
 ## Architecture at a glance
 
@@ -108,7 +116,7 @@ The app uses namespace `horizon.observatory`, release application ID `horizon.ob
 
 ## Documentation
 
-Start at the [documentation index](docs/README.md). The [GNSS decoder and emergency continuity reference](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) records decoder coverage, receiver-parity semantics, privacy bounds, report export, sky presentation and relative-only dead reckoning. The [bounded export pipeline](docs/EXPORT_PIPELINE.md) records its architecture, parity evidence, target-device measurements and acquisition-loss caveats. Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
+Start at the [documentation index](docs/README.md). The [GNSS navigation-message decoder reference](docs/architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md) specifies Android type IDs, parser fields, bit offsets, status semantics, bounds, tests and conformance gates. The [GNSS decoder and emergency continuity reference](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) records callback ownership, diagnostic privacy, report export, sky presentation and relative-only dead reckoning. The [bounded export pipeline](docs/EXPORT_PIPELINE.md) records its architecture, parity evidence, target-device measurements and acquisition-loss caveats. Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
 
 ## License
 
@@ -120,6 +128,7 @@ The [documentation index](docs/README.md) links the full engineering set:
 - [Module/API reference](docs/API_REFERENCE.md)
 - [Data contracts, schemas, timestamps and units](docs/DATA_CONTRACTS.md)
 - [Bounded export pipeline and GNSS data-completeness evidence](docs/EXPORT_PIPELINE.md)
+- [GNSS navigation-message decoder reference](docs/architecture/GNSS_NAVIGATION_MESSAGE_DECODER_REFERENCE.md)
 - [GNSS decoder, signal presentation and emergency continuity](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md)
 - [State machines and USB protocol](docs/STATE_MACHINES.md)
 - [Neural/GNSS research register](docs/research/NEURAL_GNSS_RESEARCH_REGISTER.md)

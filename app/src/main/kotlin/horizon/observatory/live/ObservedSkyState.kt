@@ -51,3 +51,85 @@ data class ObservedSkyState(
         }
     }
 }
+
+data class SkyPlotBand(val label: String, val count: Int)
+
+data class ConstellationSignalSummary(
+    val constellationType: Int,
+    val satelliteCount: Int,
+    val positiveCn0Count: Int,
+    val zeroCn0Count: Int,
+    val medianCn0DbHz: Double?
+)
+
+data class SkyPlotScienceData(
+    val cn0Bands: List<SkyPlotBand>,
+    val elevationBands: List<SkyPlotBand>,
+    val constellationSignals: List<ConstellationSignalSummary>,
+    val missingCn0Count: Int
+) {
+    companion object {
+        fun from(state: ObservedSkyState): SkyPlotScienceData {
+            val cn0Counts = MutableList(5) { 0 }
+            val elevationCounts = MutableList(6) { 0 }
+            var missingCn0 = 0
+
+            state.points.forEach { point ->
+                val cn0 = point.cn0DbHz?.takeIf(Double::isFinite)
+                if (cn0 == null) {
+                    missingCn0++
+                } else {
+                    val index = when {
+                        cn0 < 10.0 -> 0
+                        cn0 < 20.0 -> 1
+                        cn0 < 30.0 -> 2
+                        cn0 < 40.0 -> 3
+                        else -> 4
+                    }
+                    cn0Counts[index]++
+                }
+
+                val elevation = point.elevationDeg
+                val elevationIndex = when {
+                    elevation < 0.0 -> 0
+                    elevation < 15.0 -> 1
+                    elevation < 30.0 -> 2
+                    elevation < 45.0 -> 3
+                    elevation < 60.0 -> 4
+                    else -> 5
+                }
+                elevationCounts[elevationIndex]++
+            }
+
+            val constellationSignals = state.points
+                .groupBy { it.satelliteId.constellationType }
+                .map { (type, points) ->
+                    val reportedCn0 = points.mapNotNull { it.cn0DbHz?.takeIf(Double::isFinite) }
+                    val cn0 = reportedCn0.filter { it > 0.0 }.sorted()
+                    val middle = cn0.size / 2
+                    val median = when {
+                        cn0.isEmpty() -> null
+                        cn0.size % 2 == 1 -> cn0[middle]
+                        else -> (cn0[middle - 1] + cn0[middle]) / 2.0
+                    }
+                    ConstellationSignalSummary(
+                        constellationType = type,
+                        satelliteCount = points.size,
+                        positiveCn0Count = cn0.size,
+                        zeroCn0Count = reportedCn0.count { it == 0.0 },
+                        medianCn0DbHz = median
+                    )
+                }
+                .sortedBy { it.constellationType }
+
+            return SkyPlotScienceData(
+                cn0Bands = listOf("<10", "10-19", "20-29", "30-39", "40+")
+                    .mapIndexed { index, label -> SkyPlotBand(label, cn0Counts[index]) },
+                elevationBands = listOf("<0", "0-14", "15-29", "30-44", "45-59", "60+")
+                    .mapIndexed { index, label -> SkyPlotBand(label, elevationCounts[index]) },
+                constellationSignals = constellationSignals,
+                missingCn0Count = missingCn0
+            )
+        }
+    }
+}
