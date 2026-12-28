@@ -38,6 +38,6 @@ internal class AndroidThermalSource(context: Context) : ThermalSource, Closeable
     }
 
     override fun close() {
-        if (subscribed) power?.removeThermalStatusListener(listener)
+        if (subscribed) runCatching { power?.removeThermalStatusListener(listener) }
     }
 }

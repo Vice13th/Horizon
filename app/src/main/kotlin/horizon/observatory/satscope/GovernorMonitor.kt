@@ -27,16 +27,19 @@ internal data class MonitorState(
 )
 
 /** Foreground preview only. No fabricated capture, transport or achieved-rate metrics. */
-internal class GovernorMonitor {
+internal class GovernorMonitor(private val mode: Mode, locked: Int) {
+    private var latest = Conditions()
+    private val g = Governor(Clock { SystemClock.elapsedRealtimeNanos() }, { latest }, Channel(0, 6000), mode, locked)
+
     private val mutable = MutableStateFlow<MonitorState?>(null)
     val state = mutable.asStateFlow()
 
     @RequiresApi(29)
-    suspend fun observe(context: Context, log: GovernorLog, mode: Mode, locked: Int) = withContext(Dispatchers.IO) {
+    suspend fun observe(context: Context, log: GovernorLog) = withContext(Dispatchers.IO) {
         AndroidThermalSource(context).use { sensor ->
-            val g = Governor(Clock { SystemClock.elapsedRealtimeNanos() }, sensor, Channel(0, 6000), mode, locked)
             var logError = false
             while (currentCoroutineContext().isActive) {
+                latest = sensor.read()
                 val change = g.poll()
                 mutable.value = MonitorState(g.profile, g.conditions, g.reason, logError)
                 if (change != null) {

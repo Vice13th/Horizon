@@ -37,7 +37,7 @@ fun SatScopeScreen(log: GovernorLog) {
     val owner = LocalLifecycleOwner.current
     var mode by rememberSaveable { mutableStateOf(Mode.AUTO) }
     var locked by rememberSaveable { mutableIntStateOf(0) }
-    val monitor = remember(mode, locked) { GovernorMonitor() }
+    val monitor = remember(mode, locked) { GovernorMonitor(mode, locked) }
     val state by monitor.state.collectAsStateWithLifecycle()
     var historyError by remember { mutableStateOf(false) }
     val history by remember(log) { log.recent().catch { historyError = true } }
@@ -46,7 +46,31 @@ fun SatScopeScreen(log: GovernorLog) {
     LaunchedEffect(monitor, owner) {
         if (Build.VERSION.SDK_INT >= 29) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                monitor.observe(context, log, mode, locked)
+                monitor.observe(context, log)
+            }
+        }
+    }
+
+    val cache = LocalContext.current.cacheDir
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var summary by rememberSaveable { mutableStateOf<String?>(null) }
+    fun runReplay() {
+        running = true
+        summary = null
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) { ContinuityReplay.run(cache) }
+                summary = "${result.frames}/8 frames verified · ${result.samples} samples · " +
+                    "${result.rateSegments} rate segments\n4096 samples per block · p95 ${result.fullBlockP95Nanos / 1000} µs"
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: LinkageError) {
+                summary = "Native receiver unavailable on this build."
+            } catch (error: Exception) {
+                summary = "Replay failed · ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                running = false
             }
         }
     }
@@ -109,7 +133,7 @@ fun SatScopeScreen(log: GovernorLog) {
                 }, style = MaterialTheme.typography.bodySmall)
             }
         }
-        item { ReplayCard() }
+        item { ReplayCard(running, summary, ::runReplay) }
         item {
             Text("Recent preview transitions · UTC", style = MaterialTheme.typography.titleMedium)
             if (historyError || state?.logError == true) {
@@ -125,33 +149,13 @@ fun SatScopeScreen(log: GovernorLog) {
 }
 
 @Composable
-private fun ReplayCard() {
-    val cache = LocalContext.current.cacheDir
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var summary by rememberSaveable { mutableStateOf<String?>(null) }
+private fun ReplayCard(running: Boolean, summary: String?, onRun: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Offline continuity test", style = MaterialTheme.typography.titleMedium)
             Text("Synthetic IQ · fixed Auto ramp from L0 to L4 and back. Runs separately from the device preview.")
             Button(enabled = !running, onClick = {
-                running = true
-                summary = null
-                scope.launch {
-                    try {
-                        val result = withContext(Dispatchers.Default) { ContinuityReplay.run(cache) }
-                        summary = "${result.frames}/8 frames verified · ${result.samples} samples · " +
-                            "${result.rateSegments} rate segments\n4096 samples per block · p95 ${result.fullBlockP95Nanos / 1000} µs"
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: LinkageError) {
-                        summary = "Native receiver unavailable on this build."
-                    } catch (error: Exception) {
-                        summary = "Replay failed · ${error.message ?: error.javaClass.simpleName}"
-                    } finally {
-                        running = false
-                    }
-                }
+                onRun()
             }) { Text(if (running) "Checking frames…" else "Run replay") }
             summary?.let { Text(it, fontFamily = FontFamily.Monospace) }
         }

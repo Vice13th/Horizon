@@ -33,6 +33,10 @@ class SatScopeDeviceTest {
         AndroidThermalSource(context).use { sensor ->
             val conditions = sensor.read()
             Log.i("SatScopeQA", conditions.toString())
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            if (runCatching { power?.currentThermalStatus }.getOrNull() != null) {
+                assertNotNull(conditions.thermalStatus)
+            }
             conditions.thermalStatus?.let { assertTrue(it in 0..6) }
             conditions.headroom?.let { assertTrue(it.isFinite() && it >= 0f) }
             conditions.batteryPercent?.let { assertTrue(it in 0..100) }
