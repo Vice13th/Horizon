@@ -1,0 +1,63 @@
+package horizon.observatory.satscope
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import horizon.satscope.ContinuityReplay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SatScopeDeviceTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun replayOnDevice() {
+        repeat(3) {
+            val result = ContinuityReplay.run(context.cacheDir)
+            Log.i("SatScopeQA", result.toString())
+            assertEquals(8, result.frames)
+            assertEquals(404900L, result.samples)
+            assertEquals(7, result.rateSegments)
+        }
+    }
+
+    @Test fun thermalSourceCanSubscribeReadAndClose() {
+        assumeTrue(Build.VERSION.SDK_INT >= 29)
+        AndroidThermalSource(context).use { sensor ->
+            val conditions = sensor.read()
+            Log.i("SatScopeQA", conditions.toString())
+            conditions.thermalStatus?.let { assertTrue(it in 0..6) }
+            conditions.headroom?.let { assertTrue(it.isFinite() && it >= 0f) }
+            conditions.batteryPercent?.let { assertTrue(it in 0..100) }
+        }
+    }
+
+    @Test fun boundedDecisionLog() {
+        val db = Room.inMemoryDatabaseBuilder(context, SatScopeDatabase::class.java).build()
+        try {
+            runBlocking {
+                val dao = db.governorLog()
+                repeat(515) { index ->
+                    dao.record(GovernorEntry(0, index.toLong(), index.toLong(), "AUTO", 0, 1, "test", 2400000, null))
+                }
+                val entries = dao.recent().first()
+                assertEquals(8, entries.size)
+                assertEquals(514L, entries.first().utcMillis)
+                assertNull(entries.first().achievedHz)
+                db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM governor_log").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(512, it.getInt(0))
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
+}

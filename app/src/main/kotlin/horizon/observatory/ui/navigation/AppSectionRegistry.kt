@@ -19,6 +19,7 @@ object AppSectionRegistry {
     const val SCIENCE = 17
     const val ORBITAL_SYSTEMS = 18
     const val ENGINE_HUB = 20
+    const val SATSCOPE = 21
 
     val primaryDestinations: List<Int> = listOf(
         OVERVIEW,
@@ -37,6 +38,7 @@ object AppSectionRegistry {
     val scienceHubDestinations: List<Int> = listOf(
         ORBITAL_SYSTEMS,
         NEURAL_LAB,
+        SATSCOPE,
     )
 
     fun selectedPrimaryIndex(section: Int): Int? = when (section) {
@@ -44,7 +46,7 @@ object AppSectionRegistry {
         GNSS -> 1
         FUSION -> 2
         SESSIONS -> 3
-        NEURAL_LAB, SCIENCE, ORBITAL_SYSTEMS, ENGINE_HUB -> 4
+        NEURAL_LAB, SCIENCE, ORBITAL_SYSTEMS, SATSCOPE, ENGINE_HUB -> 4
         else -> null
     }
 
@@ -54,7 +56,7 @@ object AppSectionRegistry {
     fun backTarget(section: Int, moreOrigin: Int): Int? = when {
         section == MORE -> moreOrigin
         isMoreUtility(section) -> MORE
-        section == NEURAL_LAB || section == ORBITAL_SYSTEMS -> SCIENCE
+        section in scienceHubDestinations -> SCIENCE
         else -> null
     }
 }

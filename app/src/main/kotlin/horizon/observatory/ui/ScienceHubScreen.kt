@@ -36,7 +36,7 @@ fun ScienceHubScreen(onNavigate: (Int) -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Independent workspaces for orbital-system exploration and GNSS research. Neural Lab and Orbital Systems remain separate from Fusion.",
+                    "Explore orbital systems, inspect local GNSS data and test signal processing offline.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -46,6 +46,8 @@ fun ScienceHubScreen(onNavigate: (Int) -> Unit) {
             val (title, description) = when (destination) {
                 AppSectionRegistry.ORBITAL_SYSTEMS ->
                     "Orbital Systems" to "Source-backed Solar System and exoplanet system catalog. Scientific propagation is not available in this navigation phase."
+                AppSectionRegistry.SATSCOPE ->
+                    "SatScope" to "Preview thermal adaptation on this device and verify frame continuity with offline IQ replay."
                 AppSectionRegistry.NEURAL_LAB ->
                     "Neural Lab" to "Local GNSS measurement analysis, model research and experimental diagnostics. Model output remains isolated from Fusion."
                 else -> error("Unsupported Science hub destination: $destination")

@@ -1143,6 +1143,9 @@ class MainActivity : ComponentActivity() {
                             onNavigate = { navigateToSection(it) }
                         )
                     }
+                    AppSectionRegistry.SATSCOPE -> horizon.observatory.satscope.SatScopeScreen(
+                        log = container.satScopeDatabase.governorLog()
+                    )
                     AppSectionRegistry.SCIENCE -> ScienceHubScreen(
                         onNavigate = { navigateToSection(it) }
                     )
@@ -1426,6 +1429,7 @@ private fun sectionTitle(section: Int, @Suppress("UNUSED_PARAMETER") brand: Stri
     NEURAL_LAB_SECTION -> "NEURAL LAB // RAW INTAKE"
     AppSectionRegistry.ENGINE_HUB -> "ENGINE CONTROL CENTER"
     AppSectionRegistry.SCIENCE -> "SCIENCE HUB"
+    AppSectionRegistry.SATSCOPE -> "SATSCOPE // SIGNAL LAB"
     AppSectionRegistry.ORBITAL_SYSTEMS -> "ORBITAL SYSTEMS"
     else -> "Horizon Observatory"
 }

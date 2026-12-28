@@ -10,6 +10,13 @@ plugins {
 android {
     namespace = "horizon.observatory"
     compileSdk = 36
+    ndkVersion = providers.gradleProperty("satscopeNdkVersion").getOrElse("27.2.12479018")
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     defaultConfig {
         applicationId = "horizon.observatory.v2"
@@ -67,6 +74,7 @@ android {
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.0")
     implementation(project(":propagation-contract"))
+    implementation(project(":satscope-core"))
     implementation(project(":orbitcore-bridge"))
     implementation(project(":neural-lab"))
 

@@ -19,7 +19,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1'
           cmdline-tools-version: '12266719'
           accept-android-sdk-licenses: true
       - name: Verify required SDK packages
@@ -34,7 +34,7 @@ jobs:
       - name: Test canonical app and core modules
         run: |
           chmod +x gradlew
-          ./gradlew :app:testPrimaryDebugUnitTest :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
+          ./gradlew :app:testPrimaryDebugUnitTest :satscope-core:test :propagation-contract:test :orbitcore-bridge:testDebugUnitTest --no-daemon
       - name: Assemble canonical Horizon Observatory APK
         run: ./gradlew :app:assemblePrimaryDebug --no-daemon
       - name: Capture canonical APK provenance

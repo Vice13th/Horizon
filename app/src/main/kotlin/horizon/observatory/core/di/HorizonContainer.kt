@@ -44,6 +44,11 @@ import horizon.observatory.storage.room.AppDatabase
 
 class HorizonContainer(context: Context) {
     private val appContext = context.applicationContext
+    val satScopeDatabase by lazy {
+        androidx.room.Room.databaseBuilder(
+            appContext, horizon.observatory.satscope.SatScopeDatabase::class.java, "satscope.db"
+        ).build()
+    }
     val database: AppDatabase = AppDatabase.getInstance(appContext)
     val sessionRepository: SessionRepository = SessionRepositoryImpl(database.sessionDao(), database.observationDao())
     val observationQueue: ObservationPersistenceQueue = RoomObservationPersistenceQueue(database)
