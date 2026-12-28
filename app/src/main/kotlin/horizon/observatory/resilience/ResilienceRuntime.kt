@@ -78,6 +78,8 @@ class ResilienceRuntime(
     private var lastEstimateNs: Long? = null
     private var lastReportedCoastingRejection: CoastingRejection? = null
     private var lastConsistency: ConsistencyDecision? = null
+    internal var lastNavigationMessageDiagnostic: NavigationMessageDiagnostic? = null
+        private set
 
     val navigationState: NavigationState
         get() = stateMachine.state
@@ -112,6 +114,7 @@ class ResilienceRuntime(
 
     fun accept(observation: RawObservation): ResilienceRuntimeUpdate? {
         interferenceStateChanged = false
+        lastNavigationMessageDiagnostic = null
         val payload = runCatching { JSONObject(observation.payloadJson) }.getOrNull()
         val sourceNs = observation.monotonicTimestampNs
         val arrivalNs = observation.ingestionMonotonicTimestampNs ?: sourceNs
@@ -171,6 +174,11 @@ class ResilienceRuntime(
                 val trust = receptionOptimization.rank(listOf(candidate), nowMonotonicMs = observation.monotonicTimestampNs?.div(1_000_000L))
                 previousMeasurements[key] = PreviousMeasurement(observation.monotonicTimestampNs ?: 0L, pseudorangeRate, adr)
                 lastTrustDecisions = trust
+            }
+            ObservationType.GNSS_NAVIGATION_MESSAGE -> {
+                // Header/parity diagnostics are deliberately isolated from all navigation-state inputs.
+                lastNavigationMessageDiagnostic = ConstellationNavDecoder.diagnosePayload(observation.payloadJson)
+                return null
             }
             ObservationType.GNSS_FIX -> if (now != null) acceptFix(payload, sourceNs, now) else rejectedPvtCount++
             // Raw IMU observations are retained by acquisition, but are not integrated into navigation yet.

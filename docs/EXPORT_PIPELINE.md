@@ -195,7 +195,15 @@ git diff --check
 
 A successful JVM run does not exercise Android's real SQLite engine. Target-device archive parity and SQLite integrity are separate evidence and must be repeated when the exporter or its storage/query behavior changes.
 
-## 12. Primary technical references
+## 12. Separate GNSS navigation-message Markdown report
+
+The navigation-message Markdown report is a distinct UI export, not another member of the bounded session ZIP described above. The live `NavDecoderPanel` retains at most 500 Android navigation-message callback entries and provides Save Document and Share actions. The report includes callback receipt time (not satellite message epoch), Android message metadata, receiver-reported parity status, shallow decoded headers, raw message bytes as hexadecimal when available, and explicit decoder coverage notes.
+
+The report can therefore contain raw navigation bytes and should be treated as a raw diagnostic export when shared. By contrast, the session ZIP's LOGS markdown reports the service-owned per-session diagnostic summary and bounded detail counts; the Internal Log UI omits raw bytes and coordinates. These are three separate output boundaries. See [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md).
+
+The decoder's partial header extraction does not make the session archive a complete navigation-message decoder or a raw-GNSS-to-PVT pipeline. Receiver-reported parity remains distinct from local validation, and unsupported/missing/short messages are not inferred.
+
+## 13. Primary technical references
 
 - [Android SQLite performance best practices](https://developer.android.com/topic/performance/sqlite-performance-best-practices) — bounded SQL result sets, narrow projections, indexes, transactions and query-plan inspection.
 - [Android SQLiteDatabase API](https://developer.android.com/reference/android/database/sqlite/SQLiteDatabase) — parameterized `rawQuery`, cursor and `CancellationSignal` contract.

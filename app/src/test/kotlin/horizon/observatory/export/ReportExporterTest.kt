@@ -70,6 +70,25 @@ class ReportExporterTest {
         assertTrue(csv[2].startsWith("2,"))
     }
 
+    @Test fun logsReportSummarizesBoundedNavigationDecoderDiagnostics() {
+        val summary = obs(
+            1,
+            "SYSTEM_EVENT",
+            source = "SYSTEM",
+            raw = """{"event":"GNSS_NAVIGATION_MESSAGE_DIAGNOSTICS_SUMMARY","details":{"sessionMessageStatus":"RECEIVED","observedMessages":4,"detailEventsEmitted":4,"detailEventsSuppressed":0,"receiverParityCounts":{"PASSED":3,"UNKNOWN":1},"localValidationCounts":{"PARTIAL":2,"UNSUPPORTED":1,"MALFORMED":1},"completeLocallyValidatedMessages":0,"navigationImpact":"NONE","influence":"DIAGNOSTICS_ONLY"}}"""
+        )
+        val markdown = ReportExporter.markdown(ReportSection.LOGS, input(listOf(summary)))
+        val logsCsv = ReportExporter.csvFiles(ReportSection.LOGS, input(listOf(summary))).getValue("logs.csv")
+
+        assertTrue(markdown.contains("Callback coverage: RECEIVED (4 messages)"))
+        assertTrue(markdown.contains("PASSED=3, UNKNOWN=1"))
+        assertTrue(markdown.contains("MALFORMED=1"))
+        assertTrue(markdown.contains("PARTIAL=2"))
+        assertTrue(markdown.contains("UNSUPPORTED=1"))
+        assertTrue(markdown.contains("Navigation impact: NONE (DIAGNOSTICS_ONLY)"))
+        assertTrue(logsCsv.contains("GNSS_NAVIGATION_MESSAGE_DIAGNOSTICS_SUMMARY"))
+    }
+
     @Test fun bundleContainsEverySectionAndValidChecksums() {
         val f = File.createTempFile("report", ".zip").also { it.delete() }
         val reportInput = input(listOf(obs(1, "CELLULAR_INFO", source = "CELLULAR"))).copy(

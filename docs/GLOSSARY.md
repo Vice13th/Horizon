@@ -27,6 +27,11 @@
 | OMM | Orbit Mean-Elements Message; catalog record format preserving orbital elements and source epoch/provenance. |
 | OOD | Out-of-distribution input; a device/environment/feature pattern outside validated training coverage. |
 | PVT | Position, Velocity and Time solution. |
+| PDR | Pedestrian Dead Reckoning; here, a service-owned relative step/heading displacement tracker that does not publish a location fix. |
+| Receiver parity status | Android GNSS navigation callback metadata (`PASSED`, `REBUILT` or `UNKNOWN`); not independent Horizon parity validation. |
+| Local decoder validation | Horizon's message-specific partial parse/check status; it is not interchangeable with receiver-reported parity. |
+| Callback receipt time | The UTC wall-clock time Horizon records when an Android callback arrives; not the satellite navigation-message epoch. |
+| Emergency continuity | Explicitly enabled GNSS-loss foreground mode; its step component reports relative displacement only. |
 | Pseudorange | Code-based apparent range derived from signal travel time; it includes clock and propagation biases and is not simply geometric distance. |
 | SGP4 / SDP4 | Simplified General Perturbations near-Earth / deep-space analytical orbit propagation models. |
 | SPP | Single Point Positioning; receiver position solved from pseudorange observations and satellite states. |

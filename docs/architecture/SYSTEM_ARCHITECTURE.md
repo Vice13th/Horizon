@@ -52,6 +52,7 @@ The UI owns presentation and user intent. Acquisition lifecycle, persistence and
 - Compose/Material 3 renders observation, analysis, orbit and microcontroller views.
 - `NeuralLabScreen` is a local CSV import/summary surface.
 - `MicrocontrollerControlScreen` exposes the optional coprocessor control/diagnostic flow.
+- The expanded GNSS view presents the observed sky plot, a distinct C/N0 Signal Spectrum panel, and a bounded live navigation-message panel; none of these UI projections is a PVT estimator.
 
 ### Acquisition
 The app contains source components for:
@@ -111,7 +112,7 @@ The current app has a staged but incomplete positioning path:
 - `SessionAnalysisEngine` reports derivation counts and abstention reasons.
 - `SppWlsBaseline` is a separate numerical solver for already-derived pseudoranges and supplied satellite ECEF states.
 
-The final solver is not called by the raw-observation adapter or session analysis engine. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot.
+The final solver is not called by the raw-observation adapter or session analysis engine. The new `ConstellationNavDecoder` extracts only selected message-header fields and explicit status/limitations; unsupported or incomplete payloads abstain. In `ResilienceRuntime`, a navigation-message observation creates a diagnostic assessment and returns without producing a resilience update or advancing PVT/navigation state. Broadcast navigation-message decoding, ephemeris qualification, satellite clock/state calculation, complete propagation corrections, covariance/DOP and independent truth replay are not a complete connected pipeline in this snapshot. See [GNSS decoder and emergency continuity](GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md).
 
 ## 7. Neural Lab boundary
 
@@ -124,6 +125,8 @@ A separate `GnssMlPolicy` seam exists under `app/analysis/ml`. It validates mode
 ## 8. ESP32 USB serial boundary
 
 The Android app uses USB Host APIs and the CP210x USB-UART driver boundary. The serial driver transports bytes; the Horizon protocol codec validates frames and message semantics.
+
+The foreground `ObservatoryService` also owns the emergency step-continuity process. It is armed only by explicit emergency-continuity enablement, tracks steps only during GNSS loss/coasting, and publishes a relative displacement status—not a coordinate or fix. Step-sensor permission/hardware availability is checked independently of ordinary GNSS acquisition. The sky readout and separate Signal Spectrum panel remain observation-only presentation layers.
 
 The ESP32 firmware:
 - initializes UART at 115200 baud, 8-N-1;
@@ -148,5 +151,6 @@ SoftAP is disabled unless a local untracked `secrets.h` provides a valid passwor
 - Never commit `secrets.h`, API credentials, private GNSS data, model checkpoints, local device identifiers or full flash dumps.
 - App diagnostic redaction does not sanitize independent backups, exports or binary artifacts.
 - A successful build or unit test is not a device acceptance test.
+- The standalone navigation report contains raw navigation bytes in hexadecimal when available; the in-app Internal Log detail projection does not. Do not treat the standalone report as a redacted diagnostic summary.
 - A model-policy unit test is not evidence that a trained model is packaged or invoked.
 - A source-level USB implementation is not proof of OTG compatibility on every Android OEM/device.

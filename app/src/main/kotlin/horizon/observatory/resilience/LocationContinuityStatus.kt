@@ -10,6 +10,7 @@ data class ContinuityServiceSnapshot(
     val failure: ContinuityFailure? = null,
     /** Last runtime navigation state, or null before the first evaluation. */
     val navigationState: NavigationState? = null,
+    val deadReckoning: EmergencyDeadReckoningStatus = EmergencyDeadReckoningStatus(),
     /** Whether the optional status-only navigation overlay is currently attached. */
     val overlayVisible: Boolean = false
 )
@@ -73,8 +74,8 @@ object ContinuityCopy {
     /** Shown whenever the mode is on. Must stay honest about what this feature cannot do. */
     const val LIMITS =
         "Keeps Horizon's GNSS acquisition running in the foreground. It cannot defeat radio interference " +
-            "and does not make other apps use Horizon's data. Short gaps are bridged only by a provisional " +
-            "constant-velocity estimate that is labelled as an estimate."
+            "and does not make other apps use Horizon's data. Short gaps may use a provisional constant-velocity " +
+            "estimate; step-based emergency tracking reports relative displacement only, never a new coordinate fix."
 
     fun headline(state: ContinuityUiState): String = when (state) {
         ContinuityUiState.OFF -> "Off"

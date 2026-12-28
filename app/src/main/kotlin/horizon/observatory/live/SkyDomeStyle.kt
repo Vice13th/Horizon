@@ -14,5 +14,10 @@ object SkyDomeStyle {
         1 -> 'G'; 2 -> 'S'; 3 -> 'R'; 4 -> 'J'; 5 -> 'C'; 6 -> 'E'; 7 -> 'I'; else -> '?'
     }
 
+    fun constellationName(type: Int): String = when (type) {
+        1 -> "GPS"; 2 -> "SBAS"; 3 -> "GLONASS"; 4 -> "QZSS";
+        5 -> "BEIDOU"; 6 -> "GALILEO"; 7 -> "IRNSS"; else -> "UNKNOWN"
+    }
+
     fun label(type: Int, svid: Int): String = "${constellationLetter(type)}$svid"
 }

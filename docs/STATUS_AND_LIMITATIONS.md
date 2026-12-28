@@ -1,11 +1,15 @@
 # Capability status and limitations
 
-**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3), reviewed 2026-12-06. Export implementation and evidence: [Bounded export pipeline](EXPORT_PIPELINE.md).
+**Status snapshot:** public source version `2.0.0-alpha.2` (versionCode 3); this capability matrix was updated 2026-12-28 for the GNSS decoder, sky observability and emergency continuity changes. Export baseline evidence remains dated 2026-12-06: [Bounded export pipeline](EXPORT_PIPELINE.md). Feature contract: [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md).
 
 | Capability | Status in this source | What is actually supported | What must not be claimed |
 |---|---|---|---|
 | Android observation app | Implemented | Kotlin/Compose UI, session lifecycle, acquisition sources, Room persistence, export | Universal sensor/radio availability |
 | Raw GNSS capture | Implemented, device-dependent | Android measurement/status/navigation callbacks and clock context | Complete navigation decoding or independent PVT |
+| Navigation-message decoder | Implemented, deliberately partial | Bounded header extraction for selected Android message types; explicit unsupported/unavailable statuses; receiver parity metadata and capped diagnostic summaries | Ephemeris, clock/health/iono/UTC decoding; official-ICD conformance; complete local parity validation; any influence on fix/PVT/navigation decisions |
+| Portable navigation report | Implemented | Up to 500 retained panel entries exported as Markdown with callback receipt time, metadata, decoded headers, raw hex and explicit coverage notes | Complete callback archive, satellite message epoch, lossless acquisition, or sanitized raw-data sharing |
+| Sky plot and Signal Spectrum | Implemented presentation | Receiver-observed azimuth/elevation, fix-use flags, C/N0 evidence and separate C/N0 spectrum panel | DOP, covariance, protection level, calibrated RF quality or position accuracy |
+| Emergency step continuity | Implemented, explicitly gated and relative-only | Service-owned step/heading displacement while emergency continuity is enabled and GNSS is lost; bounded track | Latitude/longitude, location fix, PVT output, calibrated stride/heading, or dead-reckoning accuracy guarantee |
 | GNSS callback delivery | Instrumented, loss observed | Per-stream attempted/accepted/rejected counters and archive conservation checks | Lossless callback acquisition; one measured session rejected 30.62% before Room |
 | GNSS session export | Implemented; target-device parity verified | 256-row keyset reads, private SQLite spool, streamed JSON/CSV and verified archive for two preserved sessions | Recovery of pre-Room rejected callbacks, formal worst-case memory bound or complete raw-to-PVT truth |
 | GPS L1 C/A pseudorange | Implemented diagnostic path | Exact event-key clock/measurement join, timing checks, reason-coded abstention, optional Full ISB | Multi-constellation range processing or complete uncertainty |
@@ -42,7 +46,7 @@
 7. Run Android instrumentation and deliberate cancellation/I/O/SQLite/disk-full fault injection for the export path.
 8. Complete release signing, migration, privacy/security and supported-Android-version acceptance.
 
-See [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md) and [Build and validation](BUILD_AND_VALIDATION.md).
+See [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md), [Numerical pipelines](computation/NUMERICAL_PIPELINES.md), [Neural Lab](neural-lab/README.md), [Bounded export pipeline](EXPORT_PIPELINE.md) and [Build and validation](BUILD_AND_VALIDATION.md).
 
 ## USB attach and automatic launch boundary
 

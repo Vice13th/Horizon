@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 — GNSS observability, navigation diagnostics and emergency continuity
+
+- Expanded the observed sky plot with slower automatic rotation, interaction pause/override, enhanced sphere presentation and a receiver-evidence readout; retained the separate Signal Spectrum panel.
+- Added a bounded Android GNSS navigation-message panel and portable Markdown Save/Share report. Callback timestamps are labelled as callback receipt time, receiver parity is separated from local checks, and constellation-specific decoder limits remain explicit.
+- Connected decoder assessments to capped per-session diagnostics and a privacy-safe Internal Log projection. Diagnostic callbacks return without creating a resilience update or advancing navigation decisions; raw navigation bytes and coordinates are excluded from Internal Log summaries.
+- Added service-owned emergency step continuity, gated by explicit enablement and GNSS loss. It reports relative displacement only, requires appropriate step-sensor permission/hardware, and does not create or publish a coordinate fix.
+- Added focused tests for decoder headers/limitations, diagnostic privacy and state isolation, report export, Internal Log formatting, PDR and emergency continuity.
+
 ## 2026-12-06 — Horizon Observatory 2.0.0-alpha.2
 
 - Integrated the verified TSK-039 bounded GNSS export path: 256-row keyset ingestion, private per-export SQLite spool, indexed correlation queries, cancellation-aware reads and streamed domain JSON/CSV output.

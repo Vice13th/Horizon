@@ -112,7 +112,28 @@ The fresh test run emitted the existing Gradle 8.11.1 deprecation warning (Kotli
 
 The export's Android-device archive-parity evidence is separate from this public candidate's JVM/build gate and is detailed in [Bounded export pipeline](EXPORT_PIPELINE.md). No connected Android instrumentation test, release build or production signing was performed.
 
-## 8. What these checks do not prove
+## 8. 2026-12-28 — fresh GNSS observability and emergency-continuity verification
+
+A forced Windows/Hive Gradle run was performed after the GNSS decoder, privacy-safe diagnostics, portable report, sky presentation and emergency step-continuity changes. The test command used `--rerun-tasks --no-daemon --max-workers=1 --no-parallel --console=plain`.
+
+| Check | Result | Interpretation |
+|---|---|---|
+| App JVM unit tests | 765 tests, 0 failures, 0 errors, 3 skipped; 113 JUnit XML suites | Includes decoder, Internal Log, PDR, emergency continuity, report and architecture-fitness tests |
+| OrbitCore bridge tests | 13 tests, 0 failures, 0 errors, 0 skipped; 2 suites | Bridge regression gate |
+| Neural Lab module tests | 15 tests, 0 failures, 0 errors, 0 skipped; 1 suite | Parser/UI regression gate |
+| Neural Lab contracts tests | 4 tests, 0 failures, 0 errors, 0 skipped; 1 suite | DTO/contract regression gate |
+| Combined test gate | 797 tests, 0 failures, 0 errors, 3 skipped; 117 JUnit suites | `BUILD SUCCESSFUL`, 2m 32s, 82 tasks executed |
+| Propagation-contract task | `NO-SOURCE` | Not counted as a passing suite |
+| Debug APK assembly | `BUILD SUCCESSFUL`; 13,336,082 bytes | Primary debug artifact only; not production-signed |
+| APK manifest identity | `horizon.observatory.v2.debug`, versionCode 3, versionName `2.0.0-alpha.2`, minSdk 26, targetSdk 36 | Verified from the built APK with Android `aapt dump badging` |
+| APK SHA-256 | `C77127836903DAE3BA61DBD79056EB8FB1DF51EE0C8F46180E7F75A68D49237E` | Identifies this local debug artifact; APK is not committed |
+| Android lint | 58 findings: 53 warnings, 5 hints, 0 errors | `:app:lintPrimaryDebug` completed successfully; the report is `app/build/reports/lint-results-primaryDebug.html` |
+| Repository quality | PASS; 493 tracked files, 41 active Markdown files, 0 failures/warnings | Fresh scan after staging the new GNSS engineering reference |
+| `git diff --check` / staged check | Pass | No whitespace errors; Git reported only working-copy LF-to-CRLF notices |
+
+The run emitted non-fatal environment/compiler warnings: Gradle 8.11.1 is deprecated for future Kotlin Gradle Plugin compatibility, the installed Android tooling encountered SDK XML v4 while supporting through v3 in that tool, and Kotlin reported existing deprecation/nullability/style warnings. Lint produced no errors. The test/build/lint gate did not run Android instrumentation tests, install this newly built APK on a device, perform physical GNSS acceptance, create a release build, or production-sign the artifact.
+
+## 9. What these checks do not prove
 
 - no physical phone-to-ESP32 OTG acceptance;
 - no proof that a particular firmware image is flashed or running on a board;
@@ -131,6 +152,7 @@ For device acceptance, record the exact phone, Android version, board, USB-UART 
 - [Module/API reference](API_REFERENCE.md)
 - [Data contracts](DATA_CONTRACTS.md)
 - [State machines and protocols](STATE_MACHINES.md)
+- [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md)
 - [Traceability matrix](TRACEABILITY_MATRIX.md)
 - [Dependencies and licenses](DEPENDENCIES_AND_LICENSES.md)
 - [Documentation index](README.md)

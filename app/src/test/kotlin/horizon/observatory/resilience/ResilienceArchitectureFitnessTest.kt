@@ -13,7 +13,12 @@ import java.io.File
  * declared glue files. A new glue file must be registered here on purpose.
  */
 class ResilienceArchitectureFitnessTest {
-    private val androidGlue = setOf("ResilientLocationProvider.kt", "ResilienceModeControllers.kt")
+    private val androidGlue = setOf(
+        "ResilientLocationProvider.kt",
+        "ResilienceModeControllers.kt",
+        "ConstellationNavDecoder.kt",
+        "EmergencyDeadReckoningProcess.kt"
+    )
     private val coroutineGlue = setOf("ContinuityStatusHub.kt")
 
     private fun resilienceDir(): File {

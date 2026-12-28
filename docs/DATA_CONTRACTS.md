@@ -190,3 +190,21 @@ For a finalized stream, the expected conservation identity is `attempted = accep
 The GNSS correlation snapshot is derived from the four persisted types `GNSS_STATUS`, `GNSS_RAW_MEASUREMENT`, `GNSS_NAVIGATION_MESSAGE` and `GNSS_ANTENNA_INFO`. The output records derived match categories and provenance; it does not claim that navigation messages were decoded into ephemerides or that a position solution was independently validated.
 
 See [Bounded export pipeline](EXPORT_PIPELINE.md) for the complete archive member list, matching windows, page-size contract, benchmark observations, callback rejection example and evidence limits.
+
+## 13. GNSS navigation-message callbacks, diagnostics and portable reports
+
+The acquired `GNSS_NAVIGATION_MESSAGE` observation retains Android callback metadata and the raw callback payload under the ordinary observation contract. `ConstellationNavDecoder` derives a separate bounded diagnostic assessment. The assessment stores message type, SVID, Android message/submessage IDs, receiver parity label, local validation state, signal label, short summary and at most eight decoded header fields. It sets `navigationImpact = NONE` and `influence = DIAGNOSTICS_ONLY`; it does not carry raw navigation bytes, base64, coordinates or position estimates.
+
+The receiver parity value is Android-reported callback metadata (`PASSED`, `REBUILT` or `UNKNOWN`). The local validation state is a separate decoder result (`PARTIAL`, `INVALID`, `UNSUPPORTED`, `UNAVAILABLE`, `MALFORMED` or `MISSING`). GPS L1 C/A's TLM/HOW parity check is partial/local only. No local validation state promotes this implementation to complete message verification.
+
+The service persists at most 128 decoder detail events per session, then continues counting suppressed details and aggregate parity/validation states. A summary is emitted during normal session stop. The Internal Log applies a separate display allowlist and omits raw bytes and coordinates. These bounds apply to diagnostic events and their display projection; they do not imply that the original raw acquisition observations are redacted from a session export.
+
+The standalone Markdown navigation report is a separate user-selected export. It labels timestamps as callback receipt UTC, preserves Android metadata and decoded fields, includes raw bytes as hexadecimal when present, and embeds decoder coverage notes. Because this report may contain raw GNSS navigation data, it is not the same privacy boundary as the Internal Log summary.
+
+## 14. Emergency relative step-displacement contract
+
+The service-owned emergency process consumes only `SENSOR_ROTATION` and `SENSOR_STEP` observations while explicit emergency continuity is enabled and the resilience navigation state is GNSS lost/coasting. Step detector events are counts; a step counter first establishes a baseline and subsequently contributes bounded non-negative deltas. Rotation-vector heading is subject to freshness checks; stale or missing heading increments unlocated-step counts without applying directional displacement.
+
+The relative PDR model uses an assumed 0.70 m stride (configurable between 0.40 and 1.20 m) and bounded path history. Its ENU offsets are relative to a reset origin. They are not latitude/longitude, an Android location, a fix, PVT, or calibrated accuracy. The sensor heading reference is magnetic north unless independently corrected. Step-sensor access on Android 10/API 29+ requires `ACTIVITY_RECOGNITION`; absent permission or sensor is represented as unavailable.
+
+See [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) for message-type coverage, event limits, lifecycle, permission and privacy details.

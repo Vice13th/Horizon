@@ -16,6 +16,11 @@ This matrix is a navigation aid for code review and change impact analysis. A te
 | SPP/WLS solver | analysis/gnss/SppWlsBaseline.kt | SppWlsBaselineTest, SppWlsQrStabilityTest | [SPP/WLS baseline](architecture/GNSS_SPP_WLS_BASELINE.md) |
 | Fusion temporal diagnostics | analysis/fusion/FusionAnalysisEngine.kt, FusionModels.kt, FusionEnginePort.kt | FusionAnalysisEngineTest, FusionEnginePortTest, FusionPrimaryProcessingIntegrationTest, FusionSnapshotDisplayPolicyTest | [Fusion data contract](architecture/FUSION_LAB_DATA_CONTRACT.md), [Numerical pipelines](computation/NUMERICAL_PIPELINES.md) |
 | Resilience and location publication | resilience/ package | ResilienceRuntimeTest, ResilienceFreshnessTest, ResilientLocationContractTest, SnapshotPublishGateTest | [Capability status](STATUS_AND_LIMITATIONS.md) |
+| Navigation-message decoder / callback isolation | `resilience/ConstellationNavDecoder.kt`, `ResilienceRuntime.kt` | `NavDecoderPanelTest`, `NavigationMessageDiagnosticsTest` | [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md), [Capability status](STATUS_AND_LIMITATIONS.md) |
+| Bounded privacy-safe Internal Log | `resilience/InternalLogDetailsFormatter.kt`, `ui/MainActivity.kt` | `InternalLogDetailsFormatterTest` | [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) |
+| Emergency relative step continuity | `resilience/EmergencyDeadReckoningProcess.kt`, `PedestrianDeadReckoning.kt`, `acquisition/service/ObservatoryService.kt` | `EmergencyDeadReckoningProcessTest`, `PedestrianDeadReckoningTest` | [State machines](STATE_MACHINES.md), [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) |
+| Navigation-message Markdown Save/Share | `export/NavigationMessageDocument.kt`, `NavigationMessageDocumentActions.kt`, UI action wrapper | `NavigationMessageDocumentExporterTest` | [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md), [Bounded export pipeline](EXPORT_PIPELINE.md) |
+| Sky plot and separate signal spectrum | `ui/SkyDome3D.kt`, `ui/MainActivity.kt`, `ui/SignalSpectrumPanel.kt` | Sky plot and signal evidence tests where present; visual acceptance remains device/UI work | [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) |
 | Export and report integrity | `export/ExportEngine.kt`, `export/GnssCorrelationSpool.kt`, `export/GnssDomainSnapshotJsonWriter.kt` | `ExportEngineTest`, `GnssCorrelationEngineTest`, `GnssDomainSnapshotJsonWriterTest`; target-device two-session archive parity/readback | [Bounded export pipeline](EXPORT_PIPELINE.md), [Data contracts](DATA_CONTRACTS.md), [System architecture](architecture/SYSTEM_ARCHITECTURE.md) |
 
 ## 2. Orbit and Neural Lab
@@ -61,5 +66,7 @@ Not included in those 751 JVM tests:
 - raw-GNSS-to-PVT independent-truth validation;
 - neural model training/inference/generalization;
 - production signing or release acceptance.
+
+The 2026-12-28 GNSS observability change adds the decoder, Internal Log, report, PDR, emergency-process and declared Android-glue fitness coverage listed above. Its fresh combined Gradle gate passed 797 JVM tests (app 765 with 3 skipped, OrbitCore bridge 13, Neural Lab 15, Neural Lab contracts 4), with zero failures and zero errors; `:propagation-contract:test` was `NO-SOURCE` and is not counted. `:app:assemblePrimaryDebug` and `:app:lintPrimaryDebug` completed successfully. Lint reported 58 findings (53 warnings, 5 hints, 0 errors). The built debug APK was 13,336,082 bytes with SHA-256 `C77127836903DAE3BA61DBD79056EB8FB1DF51EE0C8F46180E7F75A68D49237E`; it remains a debug-only artifact. The historical 2026-12-06 export/device evidence above is a separate source snapshot.
 
 Update this matrix whenever a new module, contract or test suite is added or a capability is promoted.

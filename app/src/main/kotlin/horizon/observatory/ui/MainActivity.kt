@@ -1,5 +1,6 @@
 package horizon.observatory.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -87,6 +88,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
+import horizon.observatory.resilience.InternalLogDetailsFormatter
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -140,7 +142,13 @@ import horizon.observatory.live.SkyOrientationDecision
 import horizon.observatory.live.SkyOrientationMode
 import horizon.observatory.live.SkyProjection
 import horizon.observatory.domain.model.IntegrityAudit
+import horizon.observatory.domain.model.EvidenceStatus
+import horizon.observatory.domain.model.ObservationProvenance
+import horizon.observatory.domain.model.ObservationType
+import horizon.observatory.domain.model.RawObservation
 import horizon.observatory.domain.model.RawObservationView
+import horizon.observatory.domain.model.TimestampDomain
+import horizon.observatory.resilience.NavigationState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -2524,7 +2532,17 @@ private fun GnssScreen(
                 else "samples=${analysis.agcSampleCount} distinct=${analysis.agcDistinctLevels} spread=${analysis.agcSpreadDb?.let { String.format(Locale.ROOT, "%.4f dB", it) } ?: "UNAVAILABLE"}"
             )
         }
-        item { LiveSkyObservatory(observedSky, observerLat, observerLon, observerAlt, orientationSource, declinationProvider, isLive) }
+        item {
+            LiveSkyObservatory(
+                observedSky,
+                observerLat,
+                observerLon,
+                observerAlt,
+                orientationSource,
+                declinationProvider,
+                isLive
+            )
+        }
         item { CnoElevationPlot(domain, obs.size) }
         item { ConstellationSummaryPanel(domain, obs.size) }
         item { SatelliteEvidenceMatrix(domain.latestSatelliteEvidence, isLive, obs.size) }
@@ -2602,6 +2620,8 @@ private fun LiveSkyObservatory(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CorrelatedSkyPlot(observed, decision, isLive, compact)
         if (!compact) {
+            SignalSpectrumPanel(observed)
+            NavDecoderPanel()
             ObservedSignalQualityPanel(observed)
             ReceiverGeometryDiagnosticsPanel(observed, observerLat, observerLon, observerAlt)
         }
@@ -2678,6 +2698,8 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
         }
     }
     var dome3d by remember { mutableStateOf(true) }
+    var spin by remember { mutableFloatStateOf(0f) }
+    val spinning = rememberSkySpin(paused = dome3d) { spin = (spin + it) % 6.2831855f }
     Card3D(
         enableTilt = false,
         colors = CardDefaults.cardColors(containerColor = HorizonColors.canvas),
@@ -2717,7 +2739,7 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                 }
             }
             Text(
-                when {
+                (if (spinning) "AUTO-ROTATE · 12 S/REV | " else "") + when {
                     !isLive -> "FRAME: NORTH-UP | RECORDED DATA | LIVE ORIENTATION OFF"
                     mode is SkyOrientationMode.HeadingUp -> "FRAME: DEVICE-TOP-UP | ${orientation.detail}"
                     else -> "FRAME: NORTH-UP | ${orientation.detail}"
@@ -2740,7 +2762,13 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                 Spacer(Modifier.weight(1f))
                 Text("WHITE RING = FIX", style = MaterialTheme.typography.labelSmall, color = Color.White)
             }
-            Text("GRID = ELEVATION", style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted, maxLines = 1)
+            Text(
+                if (compact) "GRID = ELEVATION" else "15° ELEVATION CONTOURS · TAP SATELLITE · DRAG TO ORBIT · PINCH TO ZOOM",
+                style = MaterialTheme.typography.labelSmall,
+                color = HorizonColors.muted,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
             Text(
                 "GRAY = C/N0 UNAVAILABLE",
                 style = MaterialTheme.typography.labelSmall,
@@ -2749,7 +2777,7 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
             )
             Box(
                 Modifier.fillMaxWidth()
-                    .height(if (compact) 210.dp else 250.dp)
+                    .height(if (compact) 210.dp else if (dome3d) 380.dp else 340.dp)
                     .background(HorizonColors.canvas)
                     .semantics {
                         contentDescription = buildString {
@@ -2769,7 +2797,7 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                         }
                     }
             ) {
-                if (dome3d) SkyDome3D(observed.points, mode, HorizonColors.observed, HorizonColors.grid, Modifier.fillMaxSize()) else Canvas(Modifier.fillMaxSize().padding(12.dp)) {
+                if (dome3d) SkyDome3D(observed.points, mode, HorizonColors.observed, HorizonColors.grid, Modifier.fillMaxSize(), expanded = !compact) else Canvas(Modifier.fillMaxSize().padding(12.dp)) {
                     val diameter = min(size.width, size.height) * 0.82f
                     val radius = diameter / 2f
                     val center = Offset(size.width / 2f, size.height / 2f)
@@ -2788,6 +2816,10 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                         }
                         canvas.nativeCanvas.drawText("90deg", center.x + 6f, center.y + 14f, ringLabelPaint)
                     }
+                    fun spun(x: Double, y: Double, r: Float) = Offset(
+                        center.x + ((x * cos(spin) - y * sin(spin)) * r).toFloat(),
+                        center.y - ((x * sin(spin) + y * cos(spin)) * r).toFloat()
+                    )
                     fun signalColor(cn0DbHz: Double?): Color {
                         val fraction = horizon.observatory.live.SkyDomeStyle.cn0Fraction(cn0DbHz)
                         return when {
@@ -2806,33 +2838,28 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                     }
                     observed.points.forEach { point ->
                         val p = SkyProjection.project(point.azimuthDeg, point.elevationDeg, mode) ?: return@forEach
-                        val x = center.x + (p.x * radius).toFloat()
-                        val y = center.y - (p.y * radius).toFloat()
+                        val at = spun(p.x, p.y, radius)
+                        val x = at.x
+                        val y = at.y
                         val r = if (point.usedInFix == true) 5f else 4f
                         drawCircle(signalColor(point.cn0DbHz), r, Offset(x, y))
                         if (point.usedInFix == true) {
                             drawCircle(Color.White, r + 3f, Offset(x, y), style = Stroke(width = 1.5f))
                         }
                     }
-                    if (mode is SkyOrientationMode.HeadingUp) {
+                    run {
                         drawIntoCanvas { canvas ->
                             listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "W" to 270.0).forEach { (label, az) ->
                                 val c = SkyProjection.cardinal(az, mode)
                                 canvas.nativeCanvas.drawText(
                                     label,
-                                    center.x + (c.x * (radius + 18f)).toFloat(),
-                                    center.y - (c.y * (radius + 18f)).toFloat() + 10f,
+                                    spun(c.x, c.y, radius + 18f).x,
+                                    spun(c.x, c.y, radius + 18f).y + 10f,
                                     labelPaint
                                 )
                             }
                         }
                     }
-                }
-                if (!dome3d && mode !is SkyOrientationMode.HeadingUp) {
-                    Text("N", Modifier.align(Alignment.TopCenter).padding(top = 4.dp), style = MaterialTheme.typography.labelSmall)
-                    Text("S", Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), style = MaterialTheme.typography.labelSmall)
-                    Text("W", Modifier.align(Alignment.CenterStart).padding(start = 5.dp), style = MaterialTheme.typography.labelSmall)
-                    Text("E", Modifier.align(Alignment.CenterEnd).padding(end = 5.dp), style = MaterialTheme.typography.labelSmall)
                 }
                 if (observed.points.isEmpty()) {
                     Column(
@@ -2855,7 +2882,88 @@ private fun CorrelatedSkyPlot(observed: ObservedSkyState, orientation: SkyOrient
                     }
                 }
             }
+            if (!compact) SkyPlotEvidenceReadout(observed)
         }
+    }
+}
+
+@Composable
+private fun SkyPlotEvidenceReadout(observed: ObservedSkyState) {
+    val stats = remember(observed) { horizon.observatory.live.ObservedSignalDiagnostics.from(observed) }
+    val cn0 = remember(observed) {
+        observed.points.mapNotNull { it.cn0DbHz?.takeIf(Double::isFinite) }.sorted()
+    }
+    val elevation = remember(observed) {
+        observed.points.mapNotNull { it.elevationDeg.takeIf(Double::isFinite) }.sorted()
+    }
+    fun median(values: List<Double>): Double? {
+        if (values.isEmpty()) return null
+        val middle = values.size / 2
+        return if (values.size % 2 == 0) (values[middle - 1] + values[middle]) / 2.0 else values[middle]
+    }
+    fun format(value: Double?): String = value?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "n/a"
+
+    Column(
+        Modifier.fillMaxWidth()
+            .background(HorizonColors.instrument, RoundedCornerShape(6.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text("PLOT DATA · RECEIVER-REPORTED", style = MaterialTheme.typography.labelLarge, color = HorizonColors.observed)
+        Text(
+            "Geometry: ${stats.visibleCount} plotted · ${observed.points.count { it.elevationDeg > 0.0 }} above horizon · " +
+                "${stats.geometryExcludedCount} excluded (missing/invalid azimuth or elevation)",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "Fix-use flag: ${stats.usedInFixCount} used · ${observed.points.count { it.usedInFix == false }} not marked · " +
+                "${observed.points.count { it.usedInFix == null }} unknown",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "C/N0 dB-Hz (n=${cn0.size}): min ${format(cn0.firstOrNull())} · median ${format(median(cn0))} · max ${format(cn0.lastOrNull())}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "Elevation degrees: min ${format(elevation.firstOrNull())} · median ${format(median(elevation))} · max ${format(elevation.lastOrNull())}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "SATELLITE  |  AZ°  EL°  C/N0 dB-Hz  FIX USE",
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = HorizonColors.muted
+        )
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            observed.points
+                .sortedWith(compareBy({ it.satelliteId.constellationType }, { it.satelliteId.svid }))
+                .forEach { point ->
+                    val fixUse = when (point.usedInFix) {
+                        true -> "USED"
+                        false -> "NOT MARKED"
+                        null -> "UNKNOWN"
+                    }
+                    Text(
+                        "${horizon.observatory.live.SkyDomeStyle.constellationName(point.satelliteId.constellationType)} " +
+                            "${point.satelliteId.svid}  |  ${format(point.azimuthDeg)}  ${format(point.elevationDeg)}  " +
+                            "${format(point.cn0DbHz?.takeIf(Double::isFinite))}  $fixUse",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            if (observed.points.isEmpty()) {
+                Text("No satellites with valid observed azimuth/elevation.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text(
+            "Azimuth/elevation, C/N0 and fix-use state are observations, not predicted positions or a DOP/accuracy estimate. " +
+                "UNKNOWN means the receiver did not report fix use.",
+            style = MaterialTheme.typography.labelSmall,
+            color = HorizonColors.muted
+        )
     }
 }
 
@@ -3323,7 +3431,6 @@ private fun numericFieldLocal(row: ObservationEntity, vararg keys: String): Doub
     return read(row.rawPayloadJson) ?: read(row.normalizedPayloadJson)
 }
 
-
 @Composable
 private fun SensorsScreen(obs: List<ObservationEntity>, analysis: AnalysisSnapshot) {
     val rows = obs.filter { it.source == "SENSOR" }.takeLast(PanelScopePolicy.SENSOR_DETAIL_ROW_LIMIT)
@@ -3514,7 +3621,7 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
                 if (entries.isEmpty()) {
                     "NO PERSISTED SYSTEM/ERROR EVENTS FOR THIS SESSION"
                 } else {
-                    "Persisted Horizon Observatory application events"
+                    "Bounded persisted summaries · no location coordinates or raw navigation bytes displayed"
                 }
             )
         }
@@ -3529,7 +3636,9 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
                         Text("LOG STREAM EMPTY", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Start a session to create SESSION_STARTED and lifecycle events. " +
-                                "Source failures are recorded as ERROR_EVENT records.",
+                                "Source failures are recorded as ERROR_EVENT records. Decoder rows require Android " +
+                                "navigation callbacks; resilience rows require a meaningful derived update. " +
+                                "This is the app's persisted log, not a logcat mirror.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -3540,15 +3649,11 @@ private fun LogsScreen(obs: List<ObservationEntity>) {
                 val payload = runCatching { JSONObject(entry.rawPayloadJson) }.getOrNull()
                 val isError = entry.type == "ERROR_EVENT"
                 val title = if (isError) {
-                    "ERROR · ${payload?.optString("source", entry.provider) ?: entry.provider}"
+                    "ERROR · ${(payload?.optString("source", entry.provider) ?: entry.provider).take(100)}"
                 } else {
-                    payload?.optString("event", "SYSTEM_EVENT") ?: "SYSTEM_EVENT"
+                    (payload?.optString("event", "SYSTEM_EVENT") ?: "SYSTEM_EVENT").take(100)
                 }
-                val details = if (isError) {
-                    payload?.optString("message", "")?.takeIf { it.isNotBlank() } ?: "No error message recorded"
-                } else {
-                    payload?.optJSONObject("details")?.toString() ?: payload?.optString("details", "") ?: ""
-                }
+                val details = InternalLogDetailsFormatter.format(entry.type, entry.rawPayloadJson)
 
                 Card3D(colors = CardDefaults.cardColors(containerColor = HorizonColors.surface)) {
                     Column(
@@ -4084,6 +4189,21 @@ private fun LocationContinuityCard(onRequestPermissions: () -> Unit) {
         else -> HorizonColors.warning
     }
     val stopping = shown == horizon.observatory.resilience.ContinuityUiState.STOPPING
+    fun startContinuity() {
+        controller.updateEnabled(true)
+        requestedAtMs = android.os.SystemClock.elapsedRealtime()
+        ContextCompat.startForegroundService(
+            ctx,
+            Intent(ctx, ObservatoryService::class.java)
+                .setAction(ObservatoryService.ACTION_SET_EMERGENCY_NAVIGATION)
+                .putExtra(ObservatoryService.EXTRA_ENABLED, true)
+        )
+    }
+    val activityRecognitionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        startContinuity()
+    }
     // Primary button only when there is something to start or fix; a healthy running mode offers just "TURN OFF".
     val showPrimary = !requested || shown == horizon.observatory.resilience.ContinuityUiState.PERMISSION_REQUIRED ||
         shown == horizon.observatory.resilience.ContinuityUiState.LOCATION_OFF ||
@@ -4102,6 +4222,24 @@ private fun LocationContinuityCard(onRequestPermissions: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall
                 )
             }
+            if (requested) {
+                val deadReckoning = service.deadReckoning
+                val deadReckoningText = when (deadReckoning.phase) {
+                    horizon.observatory.resilience.EmergencyDeadReckoningPhase.OFF ->
+                        "Emergency dead reckoning is off."
+                    horizon.observatory.resilience.EmergencyDeadReckoningPhase.ARMED ->
+                        "Step dead reckoning armed; it starts only after GNSS loss."
+                    horizon.observatory.resilience.EmergencyDeadReckoningPhase.TRACKING ->
+                        "EMERGENCY DEAD RECKONING · steps ${deadReckoning.totalSteps} " +
+                            "(located ${deadReckoning.locatedSteps}, no heading ${deadReckoning.unlocatedSteps}) · " +
+                            "${String.format(Locale.ROOT, "%.1f", deadReckoning.distanceFromOriginM)} m relative displacement. " +
+                            "Not a coordinate fix."
+                    horizon.observatory.resilience.EmergencyDeadReckoningPhase.STEP_SENSOR_UNAVAILABLE ->
+                        "Step dead reckoning unavailable: step sensor or ACTIVITY_RECOGNITION permission is unavailable. " +
+                            "GNSS continuity remains active."
+                }
+                Text(deadReckoningText, style = MaterialTheme.typography.labelSmall, color = HorizonColors.muted)
+            }
             if (requested && !notificationsOn) {
                 Text("Notifications are off: the foreground notification and its Turn off button may be hidden.", style = MaterialTheme.typography.labelSmall, color = HorizonColors.warning)
             }
@@ -4114,15 +4252,13 @@ private fun LocationContinuityCard(onRequestPermissions: () -> Unit) {
                                 onRequestPermissions()
                             } else if (!locationOn) {
                                 ctx.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                                ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACTIVITY_RECOGNITION) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                             } else {
-                                controller.updateEnabled(true)
-                                requestedAtMs = android.os.SystemClock.elapsedRealtime()
-                                ContextCompat.startForegroundService(
-                                    ctx,
-                                    Intent(ctx, ObservatoryService::class.java)
-                                        .setAction(ObservatoryService.ACTION_SET_EMERGENCY_NAVIGATION)
-                                        .putExtra(ObservatoryService.EXTRA_ENABLED, true)
-                                )
+                                startContinuity()
                             }
                         },
                         enabled = !stopping,

@@ -17,6 +17,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.json.JSONObject
 
 /** One exportable report per app section. Order = order in the bundle. */
 enum class ReportSection(val slug: String, val title: String) {
@@ -170,6 +171,51 @@ object ReportExporter {
                 val ev = i.observations.count { it.type == "SYSTEM_EVENT" }
                 val er = i.observations.count { it.type == "ERROR_EVENT" }
                 sb.appendLine("- System events: $ev\n- Error events: $er\n\nRows: `logs.csv`.")
+                val navSummary = i.observations.asSequence()
+                    .filter { it.type == "SYSTEM_EVENT" }
+                    .mapNotNull { row ->
+                        runCatching {
+                            val event = JSONObject(row.rawPayloadJson)
+                            if (event.optString("event") == "GNSS_NAVIGATION_MESSAGE_DIAGNOSTICS_SUMMARY") {
+                                event.optJSONObject("details")
+                            } else null
+                        }.getOrNull()
+                    }
+                    .lastOrNull()
+                val navDetailEvents = i.observations.asSequence()
+                    .filter { it.type == "SYSTEM_EVENT" }
+                    .mapNotNull { row ->
+                        runCatching {
+                            val event = JSONObject(row.rawPayloadJson)
+                            if (event.optString("event") == "GNSS_NAVIGATION_MESSAGE_DIAGNOSTIC") {
+                                event.optJSONObject("details")
+                            } else null
+                        }.getOrNull()
+                    }
+                    .toList()
+                if (navSummary != null) {
+                    sb.appendLine(
+                        "\n## GNSS navigation-message decoder diagnostics\n" +
+                            "- Callback coverage: ${navSummary.optString("sessionMessageStatus", "UNKNOWN")} " +
+                            "(${navSummary.optInt("observedMessages")} messages)\n" +
+                            "- Diagnostic detail events: ${navSummary.optInt("detailEventsEmitted")} emitted, " +
+                            "${navSummary.optInt("detailEventsSuppressed")} suppressed by the per-session bound\n" +
+                            "- Receiver parity counts: ${jsonCounts(navSummary.optJSONObject("receiverParityCounts"))}\n" +
+                            "- Local validation counts: ${jsonCounts(navSummary.optJSONObject("localValidationCounts"))}\n" +
+                            "- Complete locally validated messages: ${navSummary.optInt("completeLocallyValidatedMessages")}\n" +
+                            "- Navigation impact: ${navSummary.optString("navigationImpact", "UNKNOWN")} " +
+                            "(${navSummary.optString("influence", "UNKNOWN")})"
+                    )
+                } else if (navDetailEvents.isNotEmpty()) {
+                    sb.appendLine(
+                        "\n## GNSS navigation-message decoder diagnostics (bounded report window)\n" +
+                            "- Detail events in this window: ${navDetailEvents.size}\n" +
+                            "- Receiver parity counts: ${fixedCounts(navDetailEvents, "receiverParity", listOf("PASSED", "REBUILT", "UNKNOWN", "MISSING"))}\n" +
+                            "- Local validation counts: ${fixedCounts(navDetailEvents, "localValidation", listOf("PARTIAL", "INVALID", "UNSUPPORTED", "MALFORMED", "MISSING"))}\n" +
+                            "- Complete locally validated messages: 0\n" +
+                            "- Navigation impact: NONE (DIAGNOSTICS_ONLY)"
+                    )
+                }
             }
             ReportSection.PREDICTED -> {
                 sb.appendLine("> **DERIVED_PREDICTED** — SGP4/SDP4 from catalog elements, NOT receiver-measured. Geometry only (no refraction/obstruction). Limits: OMM mean-element error (~1–3 km/day), GMST-only frame; see docs/architecture/SCIENTIFIC_METHODS.md.\n")
@@ -255,6 +301,15 @@ object ReportExporter {
         }
         return sb.toString()
     }
+
+    private fun jsonCounts(counts: JSONObject?): String =
+        counts?.keys()?.asSequence()?.sorted()?.joinToString { key -> "$key=${counts.optInt(key)}" }
+            ?.ifBlank { "none" } ?: "none"
+
+    private fun fixedCounts(events: List<JSONObject>, key: String, allowedValues: List<String>): String =
+        allowedValues.joinToString { value ->
+            "$value=${events.count { it.optString(key) == value }}"
+        }
 
     private fun obsRows(list: List<ObservationEntity>) = list.map {
         listOf(

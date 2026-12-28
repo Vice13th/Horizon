@@ -135,7 +135,30 @@ Current HEARTBEAT extended payload: uptime ms u32 LE, AP station count u8, free 
 
 The ESP32 sketch starts UART at 115200 8-N-1 and emits a heartbeat every 5 seconds. It attempts SoftAP only when a local secrets.h supplies a valid HORIZON_WIFI_PASSWORD; Wi-Fi remains OFF without valid local credentials. The configured default SSID, Wi-Fi channel and station limit are in BoardConfig.h. The firmware does not expose generic peripheral commands in this milestone.
 
-## 8. Failure handling
+## 8. Emergency continuity state and execution
+
+Source: `resilience/EmergencyDeadReckoningProcess.kt`, owned by `ObservatoryService`.
+
+~~~mermaid
+stateDiagram-v2
+    [*] --> OFF
+    OFF --> ARMED: explicit emergency enable
+    ARMED --> TRACKING: GNSS lost/coasting + step sensor available
+    ARMED --> STEP_SENSOR_UNAVAILABLE: GNSS lost + no step sensor/permission
+    TRACKING --> ARMED: trusted GNSS recovers
+    STEP_SENSOR_UNAVAILABLE --> ARMED: trusted GNSS recovers
+    ARMED --> OFF: emergency disabled
+    TRACKING --> OFF: emergency disabled
+    STEP_SENSOR_UNAVAILABLE --> OFF: emergency disabled
+~~~
+
+The process is active only when emergency continuity is explicitly enabled and the navigation runtime reports `GNSS_LOST` or `COASTING_ESTIMATE`. It uses Android step detector/counter events plus a fresh rotation-vector heading. The first step-counter reading is a baseline; only subsequent non-negative deltas are applied. Heading age is limited to 2 seconds. Without a fresh heading, the step is counted as unlocated and no direction is guessed. Each phase transition resets the relative track.
+
+On Android 10/API 29 and later, step-sensor access requires `ACTIVITY_RECOGNITION`. Permission denial or absent step hardware reports `STEP_SENSOR_UNAVAILABLE`; the normal GNSS continuity service remains available. The process uses an assumed 0.70 m stride, bounded to 0.40–1.20 m, and retains at most 600 relative track points.
+
+The reported output is relative ENU displacement from the current origin only. It does not publish coordinates, a location fix or PVT, and is not an accuracy estimate. Rotation-vector heading is magnetic north unless separately corrected; this process does not assert true-north calibration.
+
+## 9. Failure handling
 
 | Failure | Expected behavior |
 |---|---|
@@ -151,7 +174,7 @@ The ESP32 sketch starts UART at 115200 8-N-1 and emits a heartbeat every 5 secon
 | Missing orbit identity/catalog/backend | Prediction chain stops with explicit non-PREDICTED status |
 | Missing GNSS clock/measurement evidence | Pseudorange path records abstention; it does not substitute zero |
 
-## 9. Hardware acceptance checklist
+## 10. Hardware acceptance checklist
 
 For the exact phone, USB adapter, board and firmware build, record:
 - device VID/PID and Android permission result;

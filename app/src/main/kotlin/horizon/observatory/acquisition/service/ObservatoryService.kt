@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.IBinder
@@ -43,9 +45,11 @@ import horizon.observatory.storage.queue.ObservationPersistenceQueue
 import horizon.observatory.storage.repository.SessionRepository
 import horizon.observatory.storage.repository.toObservationEntity
 import horizon.observatory.resilience.EmergencyNavigationController
+import horizon.observatory.resilience.EmergencyDeadReckoningProcess
 import horizon.observatory.resilience.NavigationState
 import horizon.observatory.resilience.ResilienceRuntime
 import horizon.observatory.resilience.ResilienceRuntimeUpdate
+import horizon.observatory.resilience.NavigationMessageDiagnosticsLedger
 import horizon.observatory.resilience.ContinuityFailure
 import horizon.observatory.resilience.ContinuityServiceStatus
 import horizon.observatory.resilience.ContinuityStatusHub
@@ -91,9 +95,11 @@ class ObservatoryService : Service() {
     private lateinit var healthReporter: HealthReporter
     private lateinit var capabilityScanner: horizon.observatory.core.capability.CapabilityScanner
     private lateinit var emergencyNavigationController: EmergencyNavigationController
+    private lateinit var emergencyDeadReckoning: EmergencyDeadReckoningProcess
     private lateinit var navigationStatusOverlay: NavigationStatusOverlay
     private lateinit var resilientLocationStore: ResilientLocationStore
     private var resilienceRuntime: ResilienceRuntime? = null
+    private val navigationMessageDiagnostics = NavigationMessageDiagnosticsLedger()
 
     private var currentSessionId: String? = null
     private var lastClosedSessionId: String? = null
@@ -131,6 +137,18 @@ class ObservatoryService : Service() {
         bleScanSource = container.bleScanSource
         capabilityScanner = container.capabilityScanner
         emergencyNavigationController = EmergencyNavigationController(this)
+        val activityRecognitionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
+            PackageManager.PERMISSION_GRANTED
+        val sensorManager = getSystemService(SensorManager::class.java)
+        val stepSensorType = if (activityRecognitionGranted) {
+            sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)?.type
+                ?: sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)?.type
+        } else {
+            null
+        }
+        emergencyDeadReckoning = EmergencyDeadReckoningProcess(stepSensorType)
+        ContinuityStatusHub.reportDeadReckoning(emergencyDeadReckoning.snapshot())
         navigationStatusOverlay = NavigationStatusOverlay(this, serviceScope) {
             getSharedPreferences("horizon_resilience", MODE_PRIVATE)
                 .edit().putBoolean("navigation_overlay_enabled", false).apply()
@@ -269,6 +287,8 @@ class ObservatoryService : Service() {
             ACTION_SET_EMERGENCY_NAVIGATION -> {
                 val enabled = intent.getBooleanExtra(EXTRA_ENABLED, false)
                 emergencyNavigationController.updateEnabled(enabled)
+                emergencyDeadReckoning.updateState(enabled, gnssLost = false)
+                ContinuityStatusHub.reportDeadReckoning(emergencyDeadReckoning.snapshot())
                 if (enabled) handleActionStart()
                 else {
                     navigationStatusOverlay.hide()
@@ -401,6 +421,12 @@ class ObservatoryService : Service() {
                     sensorSource.resetDeliveryDiagnostics()
                     sequencer = SessionSequencer()
                     resilienceRuntime = ResilienceRuntime()
+                    navigationMessageDiagnostics.reset()
+                    emergencyDeadReckoning.updateState(
+                        emergencyEnabled = emergencyNavigationController.enabled,
+                        gnssLost = false
+                    )
+                    ContinuityStatusHub.reportDeadReckoning(emergencyDeadReckoning.snapshot())
                     publishGate = SnapshotPublishGate()
 
                     val report = capabilityScanner.buildReport()
@@ -486,11 +512,31 @@ class ObservatoryService : Service() {
                             sequenceNumber = seq,
                             ingestionMonotonicTimestampNs = ingressNs
                         )
-                        val resilienceUpdate = resilienceRuntime?.accept(stamped)
+                        val runtime = resilienceRuntime
+                        val resilienceUpdate = runtime?.accept(stamped)
+                        val navigationDiagnostic = if (stamped.type == ObservationType.GNSS_NAVIGATION_MESSAGE) {
+                            runtime?.lastNavigationMessageDiagnostic
+                        } else {
+                            null
+                        }
+                        val trustedFixAccepted = stamped.type == ObservationType.GNSS_FIX &&
+                            runtime?.debugLastValidPvtNs == stamped.monotonicTimestampNs
+                        val gnssLost = runtime?.navigationState in setOf(
+                            NavigationState.GNSS_LOST,
+                            NavigationState.COASTING_ESTIMATE
+                        )
+                        val deadReckoningStateChanged = emergencyDeadReckoning.updateState(
+                            emergencyEnabled = emergencyNavigationController.enabled,
+                            gnssLost = gnssLost && !trustedFixAccepted
+                        )
+                        val deadReckoningUpdated = emergencyDeadReckoning.accept(stamped)
+                        if (deadReckoningStateChanged || deadReckoningUpdated) {
+                            ContinuityStatusHub.reportDeadReckoning(emergencyDeadReckoning.snapshot())
+                        }
                         if (stamped.type == ObservationType.GNSS_FIX) {
                             publishObservedGnssFix(stamped)
                         }
-                        ContinuityStatusHub.reportNavigationState(resilienceRuntime?.navigationState)
+                        ContinuityStatusHub.reportNavigationState(runtime?.navigationState)
                         // Once a sequence is allocated, preserve the durable enqueue across collector cancellation.
                         withContext(NonCancellable) {
                             gnssAccounting.enqueueDurably(stamped.type) {
@@ -500,6 +546,11 @@ class ObservatoryService : Service() {
                             }
                             if (resilienceUpdate != null) {
                                 persistResilienceUpdateUnlocked(sessionId, stamped, resilienceUpdate)
+                            }
+                            navigationDiagnostic?.let { diagnostic ->
+                                navigationMessageDiagnostics.record(diagnostic)?.let { details ->
+                                    persistNavigationMessageDiagnosticUnlocked(sessionId, stamped, details)
+                                }
                             }
                         }
                         observationQueue.drain(sessionId)
@@ -570,6 +621,13 @@ class ObservatoryService : Service() {
                             }
 
                             repository.beginStopping(sessionId)
+                            check(persistSystemEvent(
+                                sessionId,
+                                "GNSS_NAVIGATION_MESSAGE_DIAGNOSTICS_SUMMARY",
+                                navigationMessageDiagnostics.summary()
+                            )) {
+                                "Session writer gate rejected GNSS navigation diagnostics summary for session=" + sessionId
+                            }
                             check(persistSystemEvent(sessionId, "SESSION_STOPPING", JSONObject())) {
                                 "Session writer gate rejected SESSION_STOPPING for session=" + sessionId
                             }
@@ -595,6 +653,8 @@ class ObservatoryService : Service() {
                             resilienceRuntime = null
                             startRequested.set(false)
                             ContinuityStatusHub.reportNavigationState(null)
+                            emergencyDeadReckoning.updateState(emergencyEnabled = false, gnssLost = false)
+                            ContinuityStatusHub.reportDeadReckoning(emergencyDeadReckoning.snapshot())
                             ContinuityStatusHub.report(ContinuityServiceStatus.STOPPED)
                             true
                         }
@@ -665,6 +725,7 @@ class ObservatoryService : Service() {
                     assessment.evidence.forEach { signal ->
                         put(JSONObject().put("name", signal.name).put("value", signal.value).put("weight", signal.weight))
                     }
+
                 })
             }
             put("trustDecisions", org.json.JSONArray().apply {
@@ -728,6 +789,34 @@ class ObservatoryService : Service() {
                 )
             )
         }
+    }
+
+    private suspend fun persistNavigationMessageDiagnosticUnlocked(
+        sessionId: String,
+        sourceObservation: RawObservation,
+        details: JSONObject
+    ) {
+        val seq = sequencer?.nextSequenceNumber() ?: return
+        val now = TimestampEngine.now()
+        val event = details.optString("event", "GNSS_NAVIGATION_MESSAGE_DIAGNOSTIC")
+        details.remove("event")
+        observationQueue.enqueue(
+            sessionId,
+            RawObservation(
+                type = ObservationType.SYSTEM_EVENT,
+                utcTimestampMs = sourceObservation.utcTimestampMs,
+                monotonicTimestampNs = sourceObservation.monotonicTimestampNs,
+                ingestionMonotonicTimestampNs = now.elapsedRealtimeNanos,
+                provider = "HorizonNavigationDecoder",
+                payloadJson = JSONObject().put("event", event).put("details", details).toString(),
+                sequenceNumber = seq,
+                technology = "RESILIENCE",
+                capabilityState = CapabilityState.AVAILABLE_NOW,
+                evidenceStatus = EvidenceStatus.DERIVED,
+                provenance = ObservationProvenance.DERIVED,
+                timestampDomain = sourceObservation.timestampDomain
+            )
+        )
     }
 
     private suspend fun persistErrorEvent(sessionId: String, sourceName: String, throwable: Throwable) {
@@ -905,6 +994,10 @@ class ObservatoryService : Service() {
         // Keep the requested preference across a process/service recreation. Explicit user
         // disable, Continuity disable, and overlay tap-dismiss clear it at their action sites.
         ContinuityStatusHub.reportNavigationState(null)
+        emergencyDeadReckoning.takeIf { ::emergencyDeadReckoning.isInitialized }?.let {
+            it.updateState(emergencyEnabled = false, gnssLost = false)
+            ContinuityStatusHub.reportDeadReckoning(it.snapshot())
+        }
         if (ContinuityStatusHub.state.value.status != ContinuityServiceStatus.FAILED) ContinuityStatusHub.report(ContinuityServiceStatus.STOPPED)
         sourceJobs.forEach { it.cancel() }
         healthJob?.cancel()

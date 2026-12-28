@@ -209,7 +209,38 @@ Sources:
 
 The exporter is lossless relative to the persisted Room session when parity checks pass; it cannot recover callbacks rejected before Room. See [Bounded export pipeline](EXPORT_PIPELINE.md) for measured evidence and explicit limits.
 
-## 9. Error and compatibility conventions
+## 9. GNSS navigation diagnostics and presentation
+
+Sources:
+- `resilience/ConstellationNavDecoder.kt`
+- `ui/NavDecoderPanel.kt`
+- `ui/SignalSpectrumPanel.kt`
+- `ui/SkyDome3D.kt`
+- `export/NavigationMessageDocument.kt`
+
+`ConstellationNavDecoder.decode(type, data)` returns a signal label, partial decoded fields and an explicit decode status. `diagnosePayload(payloadJson)` adapts an acquisition payload into a bounded diagnostic object. Receiver parity is reported independently from Horizon's partial local validation. Only selected message headers are extracted; unsupported, malformed, missing and short payloads remain explicit. This API does not produce ephemeris or navigation state.
+
+`ResilienceRuntime.accept(GNSS_NAVIGATION_MESSAGE)` retains the diagnostic assessment and returns `null`. Decoder callbacks do not create a navigation estimate, accepted fix timestamp or navigation-state transition. `NavigationMessageDiagnosticsLedger` caps detailed diagnostic events at 128 per session and emits aggregate low-cardinality counters.
+
+`NavDecoderPanel` registers a panel-lifecycle Android `GnssNavigationMessage.Callback` and retains at most 500 entries locally. `NavigationMessageDocumentExporter.markdown(document)` produces a portable report with callback receipt time, message metadata, decoded headers, raw data as hex when available, and coverage notes. `NavigationMessageDocumentActions.saveTo(...)` uses a caller-selected SAF URI; `share(...)` exposes an app-cache file through FileProvider. This report is distinct from `ReportExporter`'s bounded session ZIP and may contain raw navigation bytes.
+
+`SignalSpectrumPanel` presents receiver-reported C/N0 in a separate panel; it is not part of the 3D sky sphere. The sky evidence readout reports observed geometry and receiver fix-use state, not DOP or accuracy.
+
+## 10. Emergency relative step continuity
+
+Sources:
+- `resilience/EmergencyDeadReckoningProcess.kt`
+- `resilience/PedestrianDeadReckoning.kt`
+- `live/PoseMath.kt`
+- `acquisition/service/ObservatoryService.kt`
+
+`EmergencyDeadReckoningProcess.updateState(emergencyEnabled, gnssLost)` controls OFF, ARMED, TRACKING and STEP_SENSOR_UNAVAILABLE phases. It accepts `SENSOR_ROTATION` and `SENSOR_STEP` records only while tracking. Step detector events contribute their bounded event count; a step counter establishes a first baseline and then contributes non-negative deltas. Rotation-vector headings are accepted only while fresh (2 seconds by default). Missing/stale heading counts the step but leaves it unlocated.
+
+`PedestrianDeadReckoning` maintains bounded relative ENU history using a default assumed 0.70 m stride (allowed range 0.40–1.20 m). The process never emits latitude/longitude, location fixes or PVT. Android 10+ step sensor registration depends on `ACTIVITY_RECOGNITION` permission; unavailable sensor/permission is an explicit status, not a reason to synthesize movement.
+
+See [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) for the full type coverage, event schemas, privacy boundary and state diagram.
+
+## 11. Error and compatibility conventions
 
 - Prefer typed result/status/abstention fields over sentinel numeric values.
 - Preserve unknown/missing values as null or explicit UNKNOWN/UNAVAILABLE states.
@@ -218,10 +249,11 @@ The exporter is lossless relative to the persisted Room session when parity chec
 - Add tests at the contract boundary when changing field names, units, sequence rules or wire formats.
 - Update the traceability matrix and data-contract document whenever a contract changes.
 
-## 10. Related documents
+## 12. Related documents
 
 - [Data contracts](DATA_CONTRACTS.md)
 - [Bounded export pipeline](EXPORT_PIPELINE.md)
+- [GNSS decoder and emergency continuity](architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md)
 - [State machines and protocols](STATE_MACHINES.md)
 - [Developer guide](DEVELOPER_GUIDE.md)
 - [Traceability matrix](TRACEABILITY_MATRIX.md)

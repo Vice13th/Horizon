@@ -16,6 +16,10 @@ object ContinuityStatusHub {
         if (_state.value.navigationState != navigationState) _state.value = _state.value.copy(navigationState = navigationState)
     }
 
+    fun reportDeadReckoning(status: EmergencyDeadReckoningStatus) {
+        if (_state.value.deadReckoning != status) _state.value = _state.value.copy(deadReckoning = status)
+    }
+
     fun reportOverlayVisible(visible: Boolean) {
         if (_state.value.overlayVisible != visible) _state.value = _state.value.copy(overlayVisible = visible)
     }

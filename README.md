@@ -16,6 +16,9 @@ This repository contains the Android application and Kotlin libraries, the Orbit
 - **Analyze:** summarize C/N0, AGC, cellular RSRP, sensor magnitude, GNSS-domain relationships, event timing, freshness, sequence gaps and GPS L1 C/A pseudorange derivation outcomes.
 - **Predict:** ingest orbit catalog records on explicit request, propagate supported orbital elements through SGP4/SDP4, and transform satellite state to observer-relative azimuth/elevation/range.
 - **Connect:** communicate with the ESP32 coprocessor over Android USB Host and CP210x UART. The current firmware protocol supports discovery/capabilities, ping/pong and health heartbeat; generic peripheral commands are rejected.
+- **Inspect navigation messages:** show bounded Android GNSS navigation-message callbacks, explicitly partial header decoding, receiver parity metadata, and a portable Markdown report. Decoder diagnostics do not affect a fix or navigation decision.
+- **Maintain emergency continuity:** when explicitly enabled and GNSS is lost, service-owned step tracking can report relative displacement from step/rotation sensors. It never publishes coordinates or a new location fix.
+- **Compare observed signals:** the expanded sky plot presents receiver-observed geometry and a separate Signal Spectrum panel shows reported per-satellite C/N0. The spectrum is not drawn inside the sky sphere.
 - **Explore:** import a user-selected GNSSLogger Raw CSV into Neural Lab and display aggregate validation statistics. This is local, read-only intake—not model training or inference.
 
 ## Architecture at a glance
@@ -105,7 +108,7 @@ The app uses namespace `horizon.observatory`, release application ID `horizon.ob
 
 ## Documentation
 
-Start at the [documentation index](docs/README.md). The [bounded export pipeline](docs/EXPORT_PIPELINE.md) records its architecture, parity evidence, target-device measurements and acquisition-loss caveats. Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
+Start at the [documentation index](docs/README.md). The [GNSS decoder and emergency continuity reference](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md) records decoder coverage, receiver-parity semantics, privacy bounds, report export, sky presentation and relative-only dead reckoning. The [bounded export pipeline](docs/EXPORT_PIPELINE.md) records its architecture, parity evidence, target-device measurements and acquisition-loss caveats. Current implementation status and explicit non-claims are in [Capability status](docs/STATUS_AND_LIMITATIONS.md).
 
 ## License
 
@@ -117,6 +120,7 @@ The [documentation index](docs/README.md) links the full engineering set:
 - [Module/API reference](docs/API_REFERENCE.md)
 - [Data contracts, schemas, timestamps and units](docs/DATA_CONTRACTS.md)
 - [Bounded export pipeline and GNSS data-completeness evidence](docs/EXPORT_PIPELINE.md)
+- [GNSS decoder, signal presentation and emergency continuity](docs/architecture/GNSS_NAVIGATION_DECODER_AND_EMERGENCY_CONTINUITY.md)
 - [State machines and USB protocol](docs/STATE_MACHINES.md)
 - [Neural/GNSS research register](docs/research/NEURAL_GNSS_RESEARCH_REGISTER.md)
 - [Developer guide](docs/DEVELOPER_GUIDE.md)
