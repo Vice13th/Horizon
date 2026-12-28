@@ -18,6 +18,26 @@ import org.junit.runner.RunWith
 class SatScopeDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    @Test fun inspectorSignalAndBookmarks() {
+        val pass = horizon.satscope.InspectorPass(horizon.satscope.Spectrum.generate())
+        assertTrue(pass.peakDbfs(900000) < pass.peakDbfs(0) - 12)
+        assertNull(pass.bus.interpolate(605000))
+        val db = Room.inMemoryDatabaseBuilder(context, SatScopeDatabase::class.java).build()
+        try {
+            runBlocking {
+                val dao = db.governorLog()
+                val mark = InspectorBookmark(horizon.satscope.InspectorPass.ID, 900000)
+                dao.bookmark(mark)
+                dao.bookmark(mark)
+                assertEquals(listOf(900000L), dao.bookmarks(mark.passId).first())
+                dao.remove(mark)
+                assertTrue(dao.bookmarks(mark.passId).first().isEmpty())
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun replayOnDevice() {
         repeat(3) {
             val result = ContinuityReplay.run(context.cacheDir)

@@ -33,6 +33,12 @@ private val utc = DateTimeFormatter.ofPattern("MMM dd HH:mm:ss", Locale.US).with
 
 @Composable
 fun SatScopeScreen(log: GovernorLog) {
+    var inspecting by rememberSaveable { mutableStateOf(false) }
+    if (inspecting) {
+        androidx.activity.compose.BackHandler { inspecting = false }
+        InspectorScreen(log) { inspecting = false }
+        return
+    }
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     var mode by rememberSaveable { mutableStateOf(Mode.AUTO) }
@@ -81,6 +87,9 @@ fun SatScopeScreen(log: GovernorLog) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            OutlinedButton(onClick = { inspecting = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Open linked inspector · 30 min demo")
+            }
             Text("Thermal governor", style = MaterialTheme.typography.titleLarge)
             Text("Receive-only preview · No radio connected by SatScope. Profiles are recommendations for a future SDR stream.")
         }

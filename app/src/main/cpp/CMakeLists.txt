@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(satscope LANGUAGES CXX)
-add_library(satscope SHARED receiver.cpp)
+add_library(satscope SHARED receiver.cpp spectrum.cpp)
 target_compile_features(satscope PRIVATE cxx_std_20)
 target_compile_options(satscope PRIVATE -Wall -Wextra -Werror "$<$<CONFIG:Debug>:-O2>")
 target_link_options(satscope PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
