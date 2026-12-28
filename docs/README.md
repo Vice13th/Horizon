@@ -6,6 +6,9 @@ Read the capability status first, then use the engineering references for implem
 
 | Document | What it answers |
 |---|---|
+| [SatScope integration](SATSCOPE_INTEGRATION.md) | Receive-only replay, thermal preview, acceptance evidence and remaining live gates |
+| [SatScope v1.0 draft](SatScope_Master_Spec_v1.0.md) | Product proposal and engineering targets |
+| [SatScope measurement protocol](SATSCOPE_F03_MEASUREMENT.md) | Device replay, preview, tracing and live SDR measurement template |
 | [System architecture](architecture/SYSTEM_ARCHITECTURE.md) | Runtime components, ownership, wiring, data flow and trust boundaries |
 | [Module/API reference](API_REFERENCE.md) | Gradle module graph, interfaces, primary entry points and dependency boundaries |
 | [Data contracts](DATA_CONTRACTS.md) | DTO fields, Room entities, timestamp domains, units, provenance and compatibility |
