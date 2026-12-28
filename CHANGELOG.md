@@ -4,6 +4,7 @@
 
 - Expanded the observed sky plot with slower automatic rotation, interaction pause/override, enhanced sphere presentation and a receiver-evidence readout; retained the separate Signal Spectrum panel.
 - Added fullscreen observed-sky presentation from Overview and GNSS, with 3D orbit gestures, a fixed 2D plan view, receiver fix-use/geometry counts, C/N0/elevation histograms and per-constellation positive median C/N0. Reported zeros are counted separately and excluded from the positive median; these are descriptive observations, not DOP or fix-quality estimates.
+- Kept the fullscreen title and 3D/2D/Close controls on one row at narrow phone widths; manually checked both views and the Close return path on a Samsung Galaxy A07.
 - Added a bounded Android GNSS navigation-message panel and portable Markdown Save/Share report. Callback timestamps are labelled as callback receipt time, receiver parity is separated from local checks, and constellation-specific decoder limits remain explicit.
 - Connected decoder assessments to capped per-session diagnostics and a privacy-safe Internal Log projection. Diagnostic callbacks return without creating a resilience update or advancing navigation decisions; raw navigation bytes and coordinates are excluded from Internal Log summaries.
 - Added service-owned emergency step continuity, gated by explicit enablement and GNSS loss. It reports relative displacement only, requires appropriate step-sensor permission/hardware, and does not create or publish a coordinate fix.

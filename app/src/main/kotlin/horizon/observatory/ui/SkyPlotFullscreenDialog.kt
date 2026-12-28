@@ -80,11 +80,13 @@ internal fun SkyPlotFullscreenDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             if (isLive) "LIVE SKY · FULLSCREEN" else "RECORDED SKY · FULLSCREEN",
                             color = HorizonColors.observed,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
                             "${observed.points.size} plotted · ${orientationLabel(mode)}",
@@ -94,9 +96,11 @@ internal fun SkyPlotFullscreenDialog(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { dome3d = !dome3d }) {
-                            Text(if (dome3d) "3D DOME" else "2D PLOT")
+                            Text(if (dome3d) "3D" else "2D", maxLines = 1, softWrap = false)
                         }
-                        TextButton(onClick = onDismiss) { Text("CLOSE") }
+                        TextButton(onClick = onDismiss) {
+                            Text("CLOSE", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
 

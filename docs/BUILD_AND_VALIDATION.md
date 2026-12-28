@@ -147,15 +147,16 @@ After the fullscreen observed-sky, zero-C/N0 summary test and decoder-reference 
 | OrbitCore bridge tests | 13 tests; 0 failures; 0 errors; 2 XML suites | Passed |
 | Neural Lab contracts tests | 4 tests; 0 failures; 0 errors; 1 XML suite | Passed |
 | Neural Lab module tests | 15 tests; 0 failures; 0 errors; 1 XML suite | Passed |
-| Combined test gate | 804 tests; 0 failures; 0 errors; 3 skipped; 117 XML suites | `BUILD SUCCESSFUL`, 2m 28s, 116 tasks executed |
+| Combined test gate | 804 tests; 0 failures; 0 errors; 3 skipped; 117 XML suites | `BUILD SUCCESSFUL`, 2m 30s, 116 tasks executed |
 | Propagation-contract task | `NO-SOURCE` | Not counted as a passing suite |
 | Primary debug APK assembly | `BUILD SUCCESSFUL`; 12,386,602 bytes | Debug-only artifact; not production-signed and not committed |
 | APK identity | `horizon.observatory.v2.debug`, versionCode 3, versionName `2.0.0-alpha.2`, minSdk 26, targetSdk 36 | Verified from the just-built APK using `aapt dump badging` |
-| APK SHA-256 | `60BD9F1780235E270E2BF307361944E14E643FBD7226EE07F3DB77E52475AF01` | Identifies this local debug artifact; APK is not committed |
+| APK SHA-256 | `496402388822E83E55F0D6AD21C3C904F7D2CCEEEAEA81B1F0854D1A8781E061` | Identifies the current local debug artifact after the fullscreen header layout fix; APK is not committed |
 | Repository quality / documentation links | PASS; 495 tracked files, 42 active Markdown files, 0 failures/warnings; 19 changed/new Markdown files passed relative-link scan | Post-stage repository quality and documentation-link scans |
+| ADB/UI smoke | PASS on Samsung Galaxy A07 (`SM-A075F`, Android 17 / API 37) | `adb install -r` succeeded; `MainActivity` launched and remained foreground; recorded GNSS view rendered 56 observed points and receiver summaries; fullscreen 3D and 2D views both rendered; Close returned to the GNSS screen. Manual UI smoke only, not a device GNSS accuracy test. |
 | Whitespace | `git diff --check` passed | Git emitted only working-copy LF-to-CRLF notices |
 
-This incremental gate did not rerun Android lint, instrumentation tests, APK installation, or device/ADB interaction. The device screenshot observation recorded separately is not a test performed by this command. Gradle 8.11.1 and SDK XML v4 warnings remain non-fatal environment warnings. The earlier lint result above is a previous snapshot, not a result of this incremental gate.
+This incremental gate did not rerun Android lint or Android instrumentation tests. ADB validation was a separate manual interaction on the attached Galaxy A07: install/launch, GNSS page navigation, fullscreen 3D/2D rendering and Close return were checked. Multi-touch pinch and full gesture acceptance were not validated by this ADB smoke test; no fresh satellite-fix or positioning-accuracy acceptance is claimed. Gradle 8.11.1 and SDK XML v4 warnings remain non-fatal environment warnings. The earlier lint result above is a previous snapshot, not a result of this incremental gate.
 
 ## 9. What these checks do not prove
 
