@@ -1,7 +1,12 @@
 package horizon.observatory.satscope
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Build
+import horizon.satscope.TimeViewport
+import horizon.satscope.Timeline
+import java.io.ByteArrayOutputStream
 import android.util.Log
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -35,6 +40,26 @@ class SatScopeDeviceTest {
             }
         } finally {
             db.close()
+        }
+    }
+
+    @Test fun pngPreservesZoomedCursorAndWaterfallDuringTelemetryGap() {
+        val pass = horizon.satscope.InspectorPass(horizon.satscope.Spectrum.generate())
+        val selection = Timeline(TimeViewport(603000, 611000), 605000, false)
+        val stream = ByteArrayOutputStream()
+        writeInspectorPng(pass, selection, true, true, stream)
+        val bitmap = checkNotNull(BitmapFactory.decodeByteArray(stream.toByteArray(), 0, stream.size()))
+        try {
+            assertEquals(1600, bitmap.width)
+            assertEquals(1000, bitmap.height)
+            // Quarter of the selected interval, despite the missing telemetry.
+            for (y in listOf(270, 725)) {
+                assertEquals(Color.WHITE, bitmap.getPixel(460, y))
+                assertNotEquals(Color.WHITE, bitmap.getPixel(800, y))
+            }
+            assertTrue((550..900).map { bitmap.getPixel(500, it) }.distinct().size > 8)
+        } finally {
+            bitmap.recycle()
         }
     }
 

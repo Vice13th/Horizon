@@ -32,8 +32,8 @@ private val timelineSaver = listSaver<MutableStateFlow<Timeline>, Long>(
     save = { listOf(it.value.view.startEpochMillis, it.value.view.endEpochMillis, it.value.cursorMillis) },
     restore = { MutableStateFlow(Timeline(TimeViewport(it[0], it[1]), it[2], false)) },
 )
-private fun stamp(ms: Long) = String.format(Locale.US, "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
-private fun Double?.label() = this?.let { String.format(Locale.US, "%.2f", it) } ?: "gap"
+internal fun stamp(ms: Long) = String.format(Locale.US, "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+internal fun Double?.label() = this?.let { String.format(Locale.US, "%.2f", it) } ?: "gap"
 
 @Composable
 internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
@@ -45,26 +45,57 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
-    var exportStart by rememberSaveable { mutableLongStateOf(0) }
-    var exportEnd by rememberSaveable { mutableLongStateOf(bounds.endEpochMillis) }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val data = pass ?: InspectorPass(Spectrum.generate())
-                    checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter().use {
-                        data.export(TimeViewport(exportStart, exportEnd), it)
-                    }
-                }
-                message = "CSV saved"
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { message = "Could not save CSV" }
-        }
-    }
+    var voltage by rememberSaveable { mutableStateOf(true) }
+    var temperature by rememberSaveable { mutableStateOf(true) }
+    var menu by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var snapshot by rememberSaveable { mutableStateOf(longArrayOf()) }
+    // A picker result can arrive during recreation, before the native pass is available.
+    val ready = remember { CompletableDeferred<InspectorPass?>() }
     LaunchedEffect(Unit) {
         try {
             pass = withContext(Dispatchers.Default) { InspectorPass(Spectrum.generate()) }
-        } catch (_: LinkageError) { message = "Native spectrum unavailable" }
+        } catch (_: LinkageError) {
+            message = "Native spectrum unavailable"
+        } finally {
+            ready.complete(pass)
+        }
+    }
+    fun save(uri: android.net.Uri?, png: Boolean) {
+        if (uri == null) return
+        val selection = snapshot
+        val format = if (png) "PNG" else "CSV"
+        saving = true
+        scope.launch {
+            try {
+                val data = checkNotNull(ready.await())
+                val window = TimeViewport(selection[0], selection[1])
+                withContext(Dispatchers.IO) {
+                    checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
+                        if (png) {
+                            writeInspectorPng(data, Timeline(window, selection[2], false),
+                                selection[3] != 0L, selection[4] != 0L, stream)
+                        } else {
+                            val writer = stream.bufferedWriter()
+                            data.export(window, writer)
+                            writer.flush()
+                        }
+                    }
+                }
+                message = "$format saved"
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { message = "Could not save $format" }
+            finally { saving = false }
+        }
+    }
+    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { save(it, false) }
+    val png = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { save(it, true) }
+    fun export(image: Boolean) {
+        menu = false
+        snapshot = longArrayOf(view.startEpochMillis, view.endEpochMillis, time,
+            if (voltage) 1L else 0L, if (temperature) 1L else 0L)
+        val name = "synthetic-pass-${view.startEpochMillis}-${view.endEpochMillis}"
+        if (image) png.launch("$name.png") else csv.launch("$name.csv")
     }
     val marks by remember(log) { log.bookmarks(InspectorPass.ID) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -72,11 +103,15 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = close) { Text("‹ SatScope") }
             TextButton(onClick = { clock.value = timeline.copy(view = bounds) }) { Text("Full pass") }
-            TextButton(enabled = pass != null, onClick = {
-                exportStart = view.startEpochMillis
-                exportEnd = view.endEpochMillis
-                export.launch("synthetic-pass-$exportStart-$exportEnd.csv")
-            }) { Text("Save CSV") }
+            Box {
+                TextButton(enabled = pass != null && !saving, onClick = { menu = true }) {
+                    Text(if (saving) "Saving…" else "Export")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Save PNG") }, onClick = { export(true) })
+                    DropdownMenuItem(text = { Text("Save CSV") }, onClick = { export(false) })
+                }
+            }
         }
         Text("Synthetic pass · elapsed time", style = MaterialTheme.typography.titleMedium)
         if (message.isNotBlank()) Text(message)
@@ -84,8 +119,6 @@ internal fun InspectorScreen(log: GovernorLog, close: () -> Unit) {
             if (message.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             return@Column
         }
-        var voltage by rememberSaveable { mutableStateOf(true) }
-        var temperature by rememberSaveable { mutableStateOf(true) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(voltage, { voltage = !voltage }, { Text("Bus ${data.bus.interpolate(time).label()} V", color = cyan) })
             FilterChip(temperature, { temperature = !temperature }, {
