@@ -84,3 +84,13 @@ Choose **Export → Save PNG** for a 1600 × 1000 image. The document picker pre
 
 The updated debug APK installed on the SM-A075F and matched SHA-256 `7394fc8117b3172bf901d974873b2880c30a19d805be91afb27d2c1a78ddbcdd`.
 All five SatScope instrumentation tests passed, including decoding the PNG and checking aligned cursor pixels and RF variation during the telemetry gap. Host tests passed 792 with three skips.
+
+## Ten-second IQ replay · 0f3aa7e
+
+**Save 10 s IQ** stores the synthetic baseband around the cursor. **Clips** opens or deletes a saved capture. **Full pass** returns to the original timeline at the current cursor. Deleting a clip leaves Room bookmarks intact. The original elapsed times, telemetry gaps and selected channels are preserved in replay and export.
+
+Each clip contains 120,000 complex samples at 12 kHz in little-endian signed 16-bit I,Q order. The start rounds to the nearest 100 ms FFT boundary and clamps to the pass edges. The native generator anchors phase at each block and both paths use the same quantized samples. Replay reads the saved file through FileReplaySource and computes the 100 FFT rows from those bytes. The two telemetry channels are regenerated from the synthetic pass clock.
+
+The app keeps up to 12 clips (5.76 MB total plus one 480 kB staging file) in noBackupFilesDir under the pass ID. Filenames encode cursor milliseconds and CRC32. Length and CRC checks reject damaged clips. A full store requires manual deletion. This path does not capture live SDR input.
+
+Validation at 0f3aa7e passed 799 host tests with three existing skips and six SM-A075F instrumentation tests. The device reopened a saved clip, matched all 100 FFT rows byte for byte against the full pass, checked the telemetry gap, encoded a PNG and deleted the test file. Installed APK SHA-256 matched `683577fd88bc49f01568ca11f76e32dc38e5cd9747216b04ad2a3cbd22153319`.
