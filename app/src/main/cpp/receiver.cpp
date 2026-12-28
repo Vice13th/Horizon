@@ -14,20 +14,36 @@ constexpr int clock_hz = 14'400'000;
 constexpr int base_ticks = clock_hz / 12'000;
 
 struct Receiver {
-    double phase = 0, step = 0, sum = 0, symbol = 0;
+    // The unit phasor is also the state read by the continuity probe.
+    double real = 1, imag = 0, step_real = 1, step_imag = 0;
+    double sum = 0, symbol = 0;
+    int last_offset = 0;
     int sample_ticks = 0, remaining = base_ticks, base_count = 0, bits = 0;
     uint32_t word = 0;
 
     void configure(int hz, int offset) {
+        // Bound recurrence drift once per block without changing the phase.
+        const double inv_norm = 1.0 / std::sqrt(real * real + imag * imag);
+        real *= inv_norm;
+        imag *= inv_norm;
+        if (sample_ticks == clock_hz / hz && offset == last_offset) return;
         sample_ticks = clock_hz / hz;
-        step = 2.0 * std::numbers::pi * offset / hz;
+        last_offset = offset;
+        const double step = 2.0 * std::numbers::pi * offset / hz;
+        step_real = std::cos(step);
+        step_imag = std::sin(step);
     }
 
-    bool sample(int16_t i, int16_t q) {
-        const double mixed = i * std::cos(phase) + q * std::sin(phase);
-        phase += step;
-        if (phase >= std::numbers::pi) phase -= 2 * std::numbers::pi;
-        if (phase < -std::numbers::pi) phase += 2 * std::numbers::pi;
+    [[gnu::always_inline]] bool sample(int16_t i, int16_t q) {
+        const double mixed = i * real + q * imag;
+        const double next_real = real * step_real - imag * step_imag;
+        imag = real * step_imag + imag * step_real;
+        real = next_real;
+        if (sample_ticks < remaining) {
+            sum += mixed * sample_ticks;
+            remaining -= sample_ticks;
+            return false;
+        }
         int ticks = sample_ticks;
         // Split a sample straddling a decimation boundary after a rate change.
         bool ready = false;
@@ -54,7 +70,7 @@ struct Receiver {
     }
 };
 
-int16_t le16(const uint8_t* p) {
+[[gnu::always_inline]] inline int16_t le16(const uint8_t* p) {
     return static_cast<int16_t>(p[0] | (p[1] << 8));
 }
 }
@@ -73,7 +89,7 @@ Java_horizon_satscope_NativeReceiver_destroy(JNIEnv*, jobject, jlong address) {
 extern "C" JNIEXPORT jdouble JNICALL
 Java_horizon_satscope_NativeReceiver_phase(JNIEnv*, jobject, jlong address) {
     const auto* rx = reinterpret_cast<const Receiver*>(address);
-    return rx ? rx->phase : std::numeric_limits<double>::quiet_NaN();
+    return rx ? std::atan2(rx->imag, rx->real) : std::numeric_limits<double>::quiet_NaN();
 }
 
 extern "C" JNIEXPORT jint JNICALL

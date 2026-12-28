@@ -11,6 +11,7 @@ import kotlin.math.sin
 data class ReplayResult(
     val frames: Int, val samples: Long, val rateSegments: Int,
     val levels: List<Int>, val fullBlockP95Nanos: Long,
+    val p95NanosByRate: Map<Int, Long>,
 )
 
 /** Offline loopback only. The policy clock and the compressed IQ fixture are deliberately separate. */
@@ -89,7 +90,8 @@ object ContinuityReplay {
         source: SignalSource, profiles: List<DspProfile>, spans: List<Span>, rx: NativeReceiver,
     ): ReplayResult {
         val base = TimeBase(0, 0, profiles.first().rawHz)
-        val times = LongArray(spans.sumOf { it.samples } / NativeReceiver.BLOCK)
+        val times = LongArray(spans.sumOf { it.samples / NativeReceiver.BLOCK })
+        val rates = IntArray(times.size)
         var measured = 0
         var frames = 0
         var first = 0L
@@ -103,7 +105,10 @@ object ContinuityReplay {
                 val before = System.nanoTime()
                 val count = rx.decode(n, p, OFFSET)
                 val elapsed = System.nanoTime() - before
-                if (n == NativeReceiver.BLOCK) times[measured++] = elapsed
+                if (n == NativeReceiver.BLOCK) {
+                    rates[measured] = p.rawHz
+                    times[measured++] = elapsed
+                }
                 for (i in 0 until count) {
                     check(rx.words.getInt(i * 4) == word(frames)) { "Frame mismatch at $frames" }
                     frames++
@@ -121,7 +126,24 @@ object ContinuityReplay {
         }
         check(frames == FRAMES && source.read(rx.iq) == 0)
         check(base.elapsedNanos(first) == FRAMES * 32L * 1_000_000_000L / 1200)
-        times.sort(0, measured)
-        return ReplayResult(frames, first, base.segments, profiles.map { it.level }, times[(measured * 95 - 1) / 100])
+        check(measured == times.size)
+        val byRate = p95ByRate(rates, times)
+        return ReplayResult(frames, first, base.segments, profiles.map { it.level }, p95(times, measured), byRate)
+    }
+
+    // Aggregate after decoding. Keep separate visits to the same raw rate in one population.
+    internal fun p95ByRate(rates: IntArray, times: LongArray): Map<Int, Long> {
+        require(rates.size == times.size)
+        val scratch = LongArray(times.size)
+        return rates.distinct().associateWith { rate ->
+            var count = 0
+            for (i in rates.indices) if (rates[i] == rate) scratch[count++] = times[i]
+            p95(scratch, count)
+        }
+    }
+
+    private fun p95(times: LongArray, count: Int): Long {
+        times.sort(0, count)
+        return times[(count * 95 - 1) / 100]
     }
 }

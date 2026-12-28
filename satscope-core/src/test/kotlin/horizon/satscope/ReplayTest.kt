@@ -109,6 +109,15 @@ class ReplayTest {
         NativeReceiver().use { reset -> assertEquals(0, receive(reset, 1, 12_000)) }
     }
 
+    @Test fun fullBlockPercentilesCombineRepeatedVisitsWithoutMixingRates() {
+        val rates = IntArray(22) { if (it == 2 || it == 11) 960_000 else 2_400_000 }
+        val times = LongArray(22) { if (rates[it] == 960_000) 101L else it.toLong() }
+        assertEquals(
+            mapOf(2_400_000 to 20L, 960_000 to 101L),
+            ContinuityReplay.p95ByRate(rates, times),
+        )
+    }
+
     @Test fun nativeReplayConservesEveryFrameThroughEightTransitions() {
         assumeTrue(System.getProperty("os.name") == "Linux")
         repeat(2) {
@@ -116,6 +125,7 @@ class ReplayTest {
             println(result)
             assertEquals(8, result.frames)
             assertEquals(7, result.rateSegments)
+            assertEquals(setOf(2_400_000, 1_800_000, 1_200_000, 960_000), result.p95NanosByRate.keys)
             assertEquals(listOf(0, 1, 2, 3, 4, 3, 2, 1, 0), result.levels)
             assertTrue(folder.root.listFiles()!!.isEmpty())
         }
