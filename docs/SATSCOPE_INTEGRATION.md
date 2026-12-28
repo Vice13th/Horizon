@@ -67,3 +67,13 @@ The Android [thermal guide](https://developer.android.com/games/optimize/adpf/th
 Literature searches covered [thermal measurements on commercial mobile platforms](https://consensus.app/papers/details/w:3b4a51d9-0c22-4fbc-ab39-c5c3dfe38b4d/), [interactive performance under throttling](https://scispace.com/papers/mitigating-interactive-performance-degradation-from-mobile-32mi2u2spd) and [phone shell temperature control](https://bibliotekanauki.pl/articles/64409683.pdf). These are background reading. No threshold or device result here is inferred from those papers.
 
 The common clock and 4,096-sample block budgets were cross-checked offline during development. For example, 25% of 4,096 / 2,400,000 s is 426.67 µs. No external calculator or research service is part of the application.
+
+## F-01 incremental checkpoint · fc72cb9
+
+**Open linked inspector** starts an independent 30-minute synthetic pass. It generates 18,000 Hann-windowed FFT rows at 10 Hz from a 12 kHz complex signal. The read-only buffer uses 18,432,000 bytes. A tiled R8 texture array holds up to 30,000 rows. The simulated bus voltage and transmitter temperature have a ten-second data gap starting at 10:00. RF remains available during that interval. The event near 15:00 is scripted.
+
+Both panes share a saved timeline. Drag or tap either pane to move the cursor, pinch to zoom, use two fingers to pan and double-tap to reset. Telemetry uses linear interpolation within continuous spans. The RF readout uses the nearest row and the strongest bin, which may change identity during a fade. CSV contains original in-view values from all channels with relative milliseconds. Missing telemetry rows are omitted. Bookmarks use the synthetic pass version and elapsed time as their Room key. Schema v2 adds this table through an automatic migration from v1.
+
+This supersedes the earlier open item for offline waterfall display. Live input, sustained frame-rate and allocation profiling, PNG export and baseband snapshots remain open.
+
+Validation at fc72cb9 included 22 core and 770 app JVM tests passing with three existing app skips. Samsung SM-A075F passed all four SatScope instrumentation tests, including the native spectrum, telemetry gap and bookmark insert, duplicate and delete checks. The installed Windows-built debug APK matched SHA-256 `c80858f6787e21cbfda4664942ce3ad4a7d6dc6aa05a8eeb5669d7006c1ad4a9`.
