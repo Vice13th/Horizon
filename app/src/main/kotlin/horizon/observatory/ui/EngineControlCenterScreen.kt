@@ -106,7 +106,7 @@ fun EngineControlCenterScreen(
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HorizonColors.surface, contentColor = HorizonColors.text)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("SCIENCE & RESEARCH WORKSPACE", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Open the existing Science Hub for separate Neural Lab and Orbital Systems workspaces.")
+                Text("Open Science Hub for Orbital Systems, Neural Lab and SatScope.")
                 OutlinedButton(onClick = { onNavigate(17) }, modifier = Modifier.fillMaxWidth()) {
                     Text("OPEN SCIENCE HUB")
                 }
