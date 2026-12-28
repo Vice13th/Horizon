@@ -74,6 +74,13 @@ The common clock and 4,096-sample block budgets were cross-checked offline durin
 
 Both panes share a saved timeline. Drag or tap either pane to move the cursor, pinch to zoom, use two fingers to pan and double-tap to reset. Telemetry uses linear interpolation within continuous spans. The RF readout uses the nearest row and the strongest bin, which may change identity during a fade. CSV contains original in-view values from all channels with relative milliseconds. Missing telemetry rows are omitted. Bookmarks use the synthetic pass version and elapsed time as their Room key. Schema v2 adds this table through an automatic migration from v1.
 
-This supersedes the earlier open item for offline waterfall display. Live input, sustained frame-rate and allocation profiling, PNG export and baseband snapshots remain open.
+This supersedes the earlier open item for offline waterfall display. Live input, sustained frame-rate and allocation profiling, and baseband snapshots remain open.
 
 Validation at fc72cb9 included 22 core and 770 app JVM tests passing with three existing app skips. Samsung SM-A075F passed all four SatScope instrumentation tests, including the native spectrum, telemetry gap and bookmark insert, duplicate and delete checks. The installed Windows-built debug APK matched SHA-256 `c80858f6787e21cbfda4664942ce3ad4a7d6dc6aa05a8eeb5669d7006c1ad4a9`.
+
+## Inspector export · 2f8e62a
+
+Choose **Export → Save PNG** for a 1600 × 1000 image. The document picker preserves the selected interval, cursor and visible channels. A worker renders from the pass data with the GL palette and nearest FFT row. This avoids reading the display surface or capturing app controls. The temporary ARGB bitmap uses 6.4 MB and is recycled after encoding. **Save CSV** still includes all channels.
+
+The updated debug APK installed on the SM-A075F and matched SHA-256 `7394fc8117b3172bf901d974873b2880c30a19d805be91afb27d2c1a78ddbcdd`.
+All five SatScope instrumentation tests passed, including decoding the PNG and checking aligned cursor pixels and RF variation during the telemetry gap. Host tests passed 792 with three skips.
